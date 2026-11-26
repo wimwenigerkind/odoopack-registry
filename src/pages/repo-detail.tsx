@@ -21,7 +21,6 @@ import {
   THead,
   TR,
 } from "@/components/ui"
-import { useMe } from "@/hooks/auth/use-me"
 import { useIntegrations } from "@/hooks/integrations/use-integrations"
 import { useDeleteRepo } from "@/hooks/repos/use-delete-repo"
 import { useRepo } from "@/hooks/repos/use-repo"
@@ -31,14 +30,12 @@ import type { Repo } from "@/lib/types"
 export default function RepoDetailPage() {
   const { id = "" } = useParams()
   const { data: repo, isLoading, isError } = useRepo(id)
-  const { data: user } = useMe()
   const navigate = useNavigate()
 
   if (isLoading) return <RepoSkeleton />
   if (isError) return <p className="text-destructive">Could not load repo.</p>
   if (!repo) return <p>Repo not found.</p>
 
-  const isOwner = user?.id === repo.owner_id
   const addons = repo.addons ?? []
 
   return (
@@ -55,7 +52,7 @@ export default function RepoDetailPage() {
       <Card className="divide-y divide-border sm:flex sm:divide-x sm:divide-y-0">
         <MetaCell label="Default branch" value={repo.default_branch} />
         <MetaCell label="Owner" value={repo.owner?.username ?? "-"} />
-        {isOwner && (
+        {repo.can_manage && (
           <MetaCell
             label="Integration"
             value={
@@ -68,7 +65,7 @@ export default function RepoDetailPage() {
         <MetaCell label="Addons" value={String(addons.length)} />
       </Card>
 
-      {isOwner && <RepoSettings key={repo.id} repo={repo} />}
+      {repo.can_manage && <RepoSettings key={repo.id} repo={repo} />}
 
       <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-4">
@@ -76,7 +73,7 @@ export default function RepoDetailPage() {
             Addons{" "}
             <span className="font-normal text-muted-foreground">({addons.length})</span>
           </h2>
-          {isOwner && (
+          {repo.can_manage && (
             <Link
               to={`/addons/new?repo_id=${repo.id}`}
               className={buttonVariants({ variant: "secondary", size: "sm" })}
@@ -131,7 +128,7 @@ export default function RepoDetailPage() {
         )}
       </section>
 
-      {isOwner && (
+      {repo.can_manage && (
         <DangerZone
           repoId={repo.id}
           addonCount={addons.length}

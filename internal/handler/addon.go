@@ -66,10 +66,19 @@ func (h *AddonHandler) Get(c *gin.Context) {
 	if addon.Repo != nil {
 		sanitizeOwner(addon.Repo.Owner)
 	}
-	hideFromNonWriters(addon, canWriteAddon(c, addon, h.groups, h.users))
+	writer := canWriteAddon(c, addon, h.groups, h.users)
+	hideFromNonWriters(addon, writer)
 	annotateVersions(addon.Versions)
 	resolveVersionDepends(h.addons, addon.Versions, currentUserIDPtr(c), isCurrentUserAdmin(c, h.users), h.mode)
-	c.JSON(http.StatusOK, addon)
+	c.JSON(http.StatusOK, addonResponse{Addon: addon, CanWrite: writer, CanManage: ownsAddon(c, addon, h.users)})
+}
+
+// addonResponse tells the frontend which actions to offer, so that it does
+// not repeat the rules of canWriteAddon and ownsAddon.
+type addonResponse struct {
+	*models.Addon
+	CanWrite  bool `json:"can_write"`
+	CanManage bool `json:"can_manage"`
 }
 
 var addonPaginator = mustAddonPaginator()

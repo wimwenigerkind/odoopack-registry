@@ -36,13 +36,11 @@ import { useAddonReadme } from "@/hooks/addons/use-addon-readme"
 import { useDeleteAddon } from "@/hooks/addons/use-delete-addon"
 import { useDeleteVersion } from "@/hooks/addons/use-delete-version"
 import { useSyncAddon } from "@/hooks/addons/use-sync-addon"
-import { useMe } from "@/hooks/auth/use-me"
 import type { AddonVersion } from "@/lib/types"
 
 export default function AddonDetailPage() {
   const { id = "" } = useParams()
   const { data: addon, isLoading, isError } = useAddon(id)
-  const { data: user } = useMe()
   const sync = useSyncAddon(id)
   const deleteVersion = useDeleteVersion(id)
   const deleteAddon = useDeleteAddon()
@@ -52,7 +50,6 @@ export default function AddonDetailPage() {
   if (isError) return <p className="text-destructive">Could not load addon.</p>
   if (!addon) return <p>Addon not found.</p>
 
-  const isOwner = user?.id === addon.repo?.owner_id
   const versions = addon.versions ?? []
   const integration = addon.repo?.integration
   const latest =
@@ -87,23 +84,27 @@ export default function AddonDetailPage() {
         }
         description={latest?.summary || undefined}
         actions={
-          isOwner ? (
+          addon.can_write || addon.can_manage ? (
             <>
-              <Button
-                variant="secondary"
-                loading={sync.isPending}
-                onClick={() => sync.mutate()}
-              >
-                {!sync.isPending && <RefreshCw className="size-4" />}
-                Sync
-              </Button>
-              <Link
-                to={`/addons/${addon.id}/edit`}
-                className={buttonVariants({ variant: "secondary" })}
-              >
-                <Pencil className="size-4" />
-                Edit
-              </Link>
+              {addon.can_write && (
+                <Button
+                  variant="secondary"
+                  loading={sync.isPending}
+                  onClick={() => sync.mutate()}
+                >
+                  {!sync.isPending && <RefreshCw className="size-4" />}
+                  Sync
+                </Button>
+              )}
+              {addon.can_manage && (
+                <Link
+                  to={`/addons/${addon.id}/edit`}
+                  className={buttonVariants({ variant: "secondary" })}
+                >
+                  <Pencil className="size-4" />
+                  Edit
+                </Link>
+              )}
             </>
           ) : undefined
         }
@@ -211,7 +212,7 @@ export default function AddonDetailPage() {
                 <TH>Size</TH>
                 <TH>Built</TH>
                 <TH></TH>
-                {isOwner && <TH></TH>}
+                {addon.can_manage && <TH></TH>}
               </TR>
             </THead>
             <TBody>
@@ -249,7 +250,7 @@ export default function AddonDetailPage() {
                       <span className="text-muted-foreground">-</span>
                     )}
                   </TD>
-                  {isOwner && (
+                  {addon.can_manage && (
                     <TD className="text-right">
                       <ConfirmDialog
                         trigger={
@@ -277,7 +278,7 @@ export default function AddonDetailPage() {
         )}
       </section>
 
-      {isOwner && (
+      {addon.can_manage && (
         <Card className="border-destructive/30 p-5">
           <h2 className="text-base font-semibold text-destructive">Danger zone</h2>
           <p className="mt-1 text-sm text-muted-foreground">

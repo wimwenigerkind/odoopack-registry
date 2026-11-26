@@ -148,6 +148,11 @@ export interface Repo {
   addons?: Addon[]
 }
 
+// The single repo response says whether the caller may change or delete it.
+export interface RepoDetail extends Repo {
+  can_manage: boolean
+}
+
 export interface Addon {
   id: string
   created_at: string
@@ -158,6 +163,13 @@ export interface Addon {
   subpath?: string
   visibility: Visibility
   versions?: AddonVersion[]
+}
+
+// The single addon response says what the caller may do with it: write
+// syncs it, manage edits and deletes it.
+export interface AddonDetail extends Addon {
+  can_write: boolean
+  can_manage: boolean
 }
 
 export interface AddonPage {

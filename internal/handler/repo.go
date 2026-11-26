@@ -59,13 +59,21 @@ func (h *RepoHandler) Get(c *gin.Context) {
 	}
 	repo.Addons = readable
 
-	if !canWriteRepo(c, repo, h.users) {
+	manager := canWriteRepo(c, repo, h.users)
+	if !manager {
 		repo.IntegrationID = nil
 		repo.Integration = nil
 	}
 	sanitizeOwner(repo.Owner)
 
-	c.JSON(http.StatusOK, repo)
+	c.JSON(http.StatusOK, repoResponse{Repo: repo, CanManage: manager})
+}
+
+// repoResponse tells the frontend whether to offer the settings and deletion
+// of the repository, the same as addonResponse does for an addon.
+type repoResponse struct {
+	*models.Repo
+	CanManage bool `json:"can_manage"`
 }
 
 func (h *RepoHandler) ListMine(c *gin.Context) {
