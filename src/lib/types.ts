@@ -44,9 +44,12 @@ export interface ApiToken {
   name: string
   prefix: string
   last_four: string
+  scopes: TokenScope[]
   expires_at?: string | null
   last_used_at?: string | null
 }
+
+export type TokenScope = "addons:read" | "addons:sync"
 
 // Only the create response carries the plain token.
 export interface CreatedApiToken extends ApiToken {
@@ -55,6 +58,7 @@ export interface CreatedApiToken extends ApiToken {
 
 export interface CreateTokenRequest {
   name: string
+  scopes: TokenScope[]
   expires_in_days?: number
 }
 
