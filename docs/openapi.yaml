@@ -20,6 +20,8 @@ info:
     - A token that is sent but unknown, expired or revoked, or an
       `Authorization` header of another scheme, answers `401` with
       `WWW-Authenticate: Bearer realm="<base_url>", error="invalid_token"`.
+    - A token without the scope `addons:read` answers `403` with
+      `WWW-Authenticate: Bearer realm="<base_url>", error="insufficient_scope", scope="addons:read"`.
     - Without a token a request runs as anonymous on a `public` instance and
       answers `401` on a `private` instance.
     - When the token or a permission cannot be checked, the answer is `503`
@@ -88,6 +90,7 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Addon' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/InsufficientScope' }
         '404': { $ref: '#/components/responses/AddonNotFound' }
         '500': { $ref: '#/components/responses/InternalError' }
         '503': { $ref: '#/components/responses/Unavailable' }
@@ -107,6 +110,7 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Addon' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/InsufficientScope' }
         '404': { $ref: '#/components/responses/AddonNotFound' }
         '500': { $ref: '#/components/responses/InternalError' }
         '503': { $ref: '#/components/responses/Unavailable' }
@@ -165,6 +169,7 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/InsufficientScope' }
         '404':
           description: |
             `not_found`: the addon does not exist, the caller may not read
@@ -247,6 +252,15 @@ components:
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
+    InsufficientScope:
+      description: '`insufficient_scope`: the token lacks the scope `addons:read`.'
+      headers:
+        WWW-Authenticate:
+          description: '`Bearer realm="<base_url>", error="insufficient_scope", scope="addons:read"`.'
+          schema: { type: string }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
     Unavailable:
       description: '`unavailable`: the token cannot be checked right now. Retry after the delay in `Retry-After`.'
       headers:
@@ -273,7 +287,7 @@ components:
         code: { $ref: '#/components/schemas/ErrorCode' }
     ErrorCode:
       type: string
-      description: The `code*` constants of `internal/handler/problem.go`; both lists change together.
+      description: The constants of `internal/problem/problem.go`; both lists change together.
       enum:
         - malformed_request
         - not_found
@@ -281,6 +295,7 @@ components:
         - internal_error
         - unauthorized
         - unavailable
+        - insufficient_scope
 
     # ------------------------------------------------------------ names
     PackageName:

@@ -26,7 +26,7 @@ func (fakeTokens) TouchLastUsed(uuid.UUID, time.Time) error { return nil }
 
 func TestWebhookRejectsAnOversizedBody(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	tokens := fakeTokens{models.ApiToken{UserID: uuid.New(), TokenHash: apitoken.Hash(plainToken)}}
+	tokens := fakeTokens{models.ApiToken{UserID: uuid.New(), TokenHash: apitoken.Hash(plainToken), Scopes: []string{apitoken.ScopeAddonsSync}}}
 	h := NewWebhookHandler(nil, tokens, nil)
 
 	body := `{"repository":{"full_name":"acme/addons"},"pad":"` + strings.Repeat("x", maxWebhookBytes) + `"}`

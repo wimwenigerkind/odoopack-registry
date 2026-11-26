@@ -7,15 +7,15 @@ import (
 )
 
 func TestGenerate(t *testing.T) {
-	a, err := Generate()
+	a, err := Generate(PersonalPrefix)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := Generate()
+	b, err := Generate(PersonalPrefix)
 	if err != nil {
 		t.Fatal(err)
 	}
-	format := regexp.MustCompile(`^odp_[0-9a-f]{64}$`)
+	format := regexp.MustCompile(`^odp_pat_[0-9a-f]{64}$`)
 	if !format.MatchString(a) {
 		t.Errorf("token %q does not match the format the CLI uses", a)
 	}
@@ -39,6 +39,7 @@ func TestDisplayParts(t *testing.T) {
 	tests := []struct {
 		plain, prefix, lastFour string
 	}{
+		{"odp_pat_0123456789abcdef", "odp_pat_0123", "cdef"},
 		{"odp_0123456789abcdef", "odp_0123", "cdef"},
 		{"abc", "abc", "abc"},
 		{"", "", ""},

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 	"time"
 
@@ -36,7 +37,7 @@ func (f *fakeTokens) TouchLastUsed(id uuid.UUID, _ time.Time) error {
 	return nil
 }
 
-func TestBearerUserID(t *testing.T) {
+func TestBearerPrincipal(t *testing.T) {
 	now := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
 	past := now.Add(-time.Hour)
 	future := now.Add(time.Hour)
@@ -72,12 +73,12 @@ func TestBearerUserID(t *testing.T) {
 			c.Request = httptest.NewRequest("GET", "/", nil)
 			c.Request.Header.Set("Authorization", tt.header)
 
-			got, ok := BearerUserID(c, store, now)
+			got, ok := BearerPrincipal(c, store, now)
 			if ok != tt.ok {
 				t.Fatalf("ok = %v, want %v", ok, tt.ok)
 			}
-			if ok && got != userID {
-				t.Errorf("user = %s, want %s", got, userID)
+			if ok && got.ID != userID {
+				t.Errorf("user = %s, want %s", got.ID, userID)
 			}
 			wantTouched := 0
 			if tt.ok {
@@ -95,8 +96,9 @@ func TestRegistryAuth(t *testing.T) {
 	userID := uuid.New()
 	past := time.Now().Add(-time.Hour)
 	store := &fakeTokens{byHash: map[string]models.ApiToken{
-		apitoken.Hash("odp_valid"):   {Base: models.Base{ID: uuid.New()}, UserID: userID},
-		apitoken.Hash("odp_expired"): {Base: models.Base{ID: uuid.New()}, UserID: userID, ExpiresAt: &past},
+		apitoken.Hash("odp_valid"):   {Base: models.Base{ID: uuid.New()}, UserID: userID, Scopes: []string{apitoken.ScopeAddonsRead}},
+		apitoken.Hash("odp_expired"): {Base: models.Base{ID: uuid.New()}, UserID: userID, Scopes: []string{apitoken.ScopeAddonsRead}, ExpiresAt: &past},
+		apitoken.Hash("odp_sync"):    {Base: models.Base{ID: uuid.New()}, UserID: userID, Scopes: []string{apitoken.ScopeAddonsSync}},
 	}}
 	down := &fakeTokens{err: errors.New("connection refused")}
 	const realm = "https://registry.example.com"
@@ -117,6 +119,7 @@ func TestRegistryAuth(t *testing.T) {
 		{"unknown token", store, "public", "Bearer odp_unknown", http.StatusUnauthorized, "", `Bearer realm="` + realm + `", error="invalid_token"`},
 		{"expired token", store, "public", "Bearer odp_expired", http.StatusUnauthorized, "", `Bearer realm="` + realm + `", error="invalid_token"`},
 		{"other scheme", store, "public", "Basic dXNlcjpwYXNz", http.StatusUnauthorized, "", `Bearer realm="` + realm + `", error="invalid_token"`},
+		{"token without the read scope", store, "public", "Bearer odp_sync", http.StatusForbidden, "", `Bearer realm="` + realm + `", error="insufficient_scope", scope="addons:read"`},
 		{"lookup fails", down, "public", "Bearer odp_valid", http.StatusServiceUnavailable, "", ""},
 	}
 	for _, tc := range tests {
@@ -148,7 +151,7 @@ func TestRegistryAuthPrincipal(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	userID, tokenID := uuid.New(), uuid.New()
 	store := &fakeTokens{byHash: map[string]models.ApiToken{
-		apitoken.Hash("odp_valid"): {Base: models.Base{ID: tokenID}, UserID: userID},
+		apitoken.Hash("odp_valid"): {Base: models.Base{ID: tokenID}, UserID: userID, Scopes: []string{apitoken.ScopeAddonsRead}},
 	}}
 	var got Principal
 	r := gin.New()
@@ -159,8 +162,28 @@ func TestRegistryAuthPrincipal(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer odp_valid")
 	serve(r, req)
 
-	want := Principal{Kind: PrincipalUser, ID: userID, TokenID: tokenID}
-	if got != want {
+	want := Principal{Kind: PrincipalUser, ID: userID, TokenID: tokenID, Scopes: []string{apitoken.ScopeAddonsRead}}
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("principal = %+v, want %+v", got, want)
+	}
+}
+
+func TestPrincipalAllows(t *testing.T) {
+	read := apitoken.ScopeAddonsRead
+	tests := []struct {
+		name string
+		p    Principal
+		want bool
+	}{
+		{"session", Principal{Session: true}, true},
+		{"token with the scope", Principal{TokenID: uuid.New(), Scopes: []string{read}}, true},
+		{"token without the scope", Principal{TokenID: uuid.New(), Scopes: []string{apitoken.ScopeAddonsSync}}, false},
+		{"token without scopes", Principal{TokenID: uuid.New()}, false},
+		{"zero value", Principal{}, false},
+	}
+	for _, tt := range tests {
+		if got := tt.p.Allows(read); got != tt.want {
+			t.Errorf("%s: Allows = %v, want %v", tt.name, got, tt.want)
+		}
 	}
 }

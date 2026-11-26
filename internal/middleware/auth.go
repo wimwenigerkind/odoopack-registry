@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -26,12 +27,20 @@ type PrincipalKind string
 
 const PrincipalUser PrincipalKind = "user"
 
-// Principal is whoever a request acts for. TokenID is uuid.Nil for a browser
-// session.
+// Principal is whoever a request acts for, through a browser session or
+// through the token TokenID.
 type Principal struct {
 	Kind    PrincipalKind
 	ID      uuid.UUID
+	Session bool
 	TokenID uuid.UUID
+	Scopes  []string
+}
+
+// Allows reports whether the principal may use scope. Scopes limit tokens
+// only; a browser session is limited by the user's rights alone.
+func (p Principal) Allows(scope string) bool {
+	return p.Session || slices.Contains(p.Scopes, scope)
 }
 
 func setPrincipal(c *gin.Context, p Principal) {
@@ -68,7 +77,7 @@ func RequireAdmin(sessions auth.SessionStore, users *repository.UserRepository) 
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "admin required"})
 			return
 		}
-		setPrincipal(c, Principal{Kind: PrincipalUser, ID: sess.UserID})
+		setPrincipal(c, Principal{Kind: PrincipalUser, ID: sess.UserID, Session: true})
 		c.Set(contextKeySession, sess)
 		c.Next()
 	}
@@ -85,7 +94,7 @@ func RequireAuth(sessions auth.SessionStore) gin.HandlerFunc {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "not authenticated"})
 			return
 		}
-		setPrincipal(c, Principal{Kind: PrincipalUser, ID: sess.UserID})
+		setPrincipal(c, Principal{Kind: PrincipalUser, ID: sess.UserID, Session: true})
 		c.Set(contextKeySession, sess)
 		c.Next()
 	}
@@ -99,7 +108,7 @@ func OptionalAuth(sessions auth.SessionStore) gin.HandlerFunc {
 			slog.Debug("session store unavailable, continuing anonymously", "err", err)
 		}
 		if ok && sess.UserID != uuid.Nil {
-			setPrincipal(c, Principal{Kind: PrincipalUser, ID: sess.UserID})
+			setPrincipal(c, Principal{Kind: PrincipalUser, ID: sess.UserID, Session: true})
 			c.Set(contextKeySession, sess)
 		}
 		c.Next()
@@ -136,6 +145,9 @@ func RegistryAuth(tokens TokenStore, mode, realm string) gin.HandlerFunc {
 			slog.Error("token lookup failed", "err", err)
 			c.Header("Retry-After", "5")
 			problem.Abort(c, http.StatusServiceUnavailable, problem.Unavailable, "the token cannot be checked right now")
+		case !principal.Allows(apitoken.ScopeAddonsRead):
+			c.Header("WWW-Authenticate", fmt.Sprintf("Bearer realm=%q, error=%q, scope=%q", realm, problem.InsufficientScope, apitoken.ScopeAddonsRead))
+			problem.Abort(c, http.StatusForbidden, problem.InsufficientScope, "the token lacks the scope "+apitoken.ScopeAddonsRead)
 		default:
 			setPrincipal(c, principal)
 			c.Next()
@@ -176,15 +188,12 @@ func bearerToken(header string, tokens TokenStore, now time.Time) (Principal, er
 		return Principal{}, errInvalidToken
 	}
 	_ = tokens.TouchLastUsed(tok.ID, now)
-	return Principal{Kind: PrincipalUser, ID: tok.UserID, TokenID: tok.ID}, nil
+	return Principal{Kind: PrincipalUser, ID: tok.UserID, TokenID: tok.ID, Scopes: tok.Scopes}, nil
 }
 
-func BearerUserID(c *gin.Context, tokens TokenStore, now time.Time) (uuid.UUID, bool) {
+func BearerPrincipal(c *gin.Context, tokens TokenStore, now time.Time) (Principal, bool) {
 	p, err := bearerToken(c.GetHeader("Authorization"), tokens, now)
-	if err != nil || p.Kind != PrincipalUser {
-		return uuid.Nil, false
-	}
-	return p.ID, true
+	return p, err == nil
 }
 
 // CurrentUserID is ok only when the request acts for a user.

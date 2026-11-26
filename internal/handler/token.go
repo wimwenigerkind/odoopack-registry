@@ -3,6 +3,7 @@ package handler
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -21,11 +22,13 @@ func NewTokenHandler(tokens *repository.ApiTokenRepository) *TokenHandler {
 	return &TokenHandler{tokens: tokens}
 }
 
-// createTokenRequest takes an optional lifetime in whole days; zero or absent
-// means the token never expires.
+// createTokenRequest takes a lifetime in whole days; absent means
+// apitoken.DefaultLifetimeDays. A token always expires, so that a forgotten
+// one does not stay valid for good.
 type createTokenRequest struct {
-	Name          string `json:"name" binding:"required"`
-	ExpiresInDays int    `json:"expires_in_days" binding:"omitempty,min=1,max=3650"`
+	Name          string   `json:"name" binding:"required"`
+	Scopes        []string `json:"scopes" binding:"required,min=1,dive,oneof=addons:read addons:sync"`
+	ExpiresInDays int      `json:"expires_in_days" binding:"omitempty,min=1,max=365"`
 }
 
 // createTokenResponse is the only response that carries the plain token.
@@ -36,18 +39,22 @@ type createTokenResponse struct {
 
 func newApiToken(userID uuid.UUID, req createTokenRequest, plain string, now time.Time) models.ApiToken {
 	prefix, lastFour := apitoken.DisplayParts(plain)
-	tok := models.ApiToken{
+	days := req.ExpiresInDays
+	if days == 0 {
+		days = apitoken.DefaultLifetimeDays
+	}
+	expiresAt := now.AddDate(0, 0, days)
+	scopes := slices.Clone(req.Scopes)
+	slices.Sort(scopes)
+	return models.ApiToken{
 		UserID:    userID,
 		Name:      req.Name,
 		TokenHash: apitoken.Hash(plain),
 		Prefix:    prefix,
 		LastFour:  lastFour,
+		Scopes:    slices.Compact(scopes),
+		ExpiresAt: &expiresAt,
 	}
-	if req.ExpiresInDays > 0 {
-		expiresAt := now.AddDate(0, 0, req.ExpiresInDays)
-		tok.ExpiresAt = &expiresAt
-	}
-	return tok
 }
 
 func (h *TokenHandler) Create(c *gin.Context) {
@@ -62,7 +69,7 @@ func (h *TokenHandler) Create(c *gin.Context) {
 		return
 	}
 
-	plain, err := apitoken.Generate()
+	plain, err := apitoken.Generate(apitoken.PersonalPrefix)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
 		return

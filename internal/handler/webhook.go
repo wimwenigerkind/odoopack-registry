@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/wimwenigerkind/odoopack-registry/internal/apitoken"
 	"github.com/wimwenigerkind/odoopack-registry/internal/middleware"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
@@ -36,11 +37,16 @@ type forgejoPushPayload struct {
 }
 
 func (h *WebhookHandler) Forgejo(c *gin.Context) {
-	ownerID, ok := middleware.BearerUserID(c, h.tokens, time.Now())
-	if !ok {
+	principal, ok := middleware.BearerPrincipal(c, h.tokens, time.Now())
+	if !ok || principal.Kind != middleware.PrincipalUser {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid or missing api token"})
 		return
 	}
+	if !principal.Allows(apitoken.ScopeAddonsSync) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "the token lacks the scope " + apitoken.ScopeAddonsSync})
+		return
+	}
+	ownerID := principal.ID
 
 	event := c.GetHeader("X-Forgejo-Event")
 	if event == "" {

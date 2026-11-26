@@ -6,23 +6,36 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"strings"
 	"time"
 )
 
-// The CLI stores tokens in this format, so it must not change.
-const tokenPrefix = "odp_"
+// The prefix names the kind of principal, so that a leaked token is
+// recognisable to secret scanners and to whoever finds it.
+const PersonalPrefix = "odp_pat_"
 
-// prefixLen covers "odp_" and four random characters, enough to tell tokens apart in a list.
-const prefixLen = 8
+const (
+	ScopeAddonsRead = "addons:read"
+	ScopeAddonsSync = "addons:sync"
+)
+
+const (
+	DefaultLifetimeDays = 90
+	MaxLifetimeDays     = 365
+)
+
+// shownRandom is how many random characters after the prefix stay visible,
+// enough to tell tokens apart in a list.
+const shownRandom = 4
 
 const lastFourLen = 4
 
-func Generate() (string, error) {
+func Generate(prefix string) (string, error) {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
 		return "", err
 	}
-	return tokenPrefix + hex.EncodeToString(b), nil
+	return prefix + hex.EncodeToString(b), nil
 }
 
 // Hash needs no salt or slow KDF: the token carries 256 random bits, so the hash
@@ -33,7 +46,7 @@ func Hash(plain string) string {
 }
 
 func DisplayParts(plain string) (prefix, lastFour string) {
-	prefix = plain[:min(prefixLen, len(plain))]
+	prefix = plain[:min(strings.LastIndexByte(plain, '_')+1+shownRandom, len(plain))]
 	lastFour = plain[len(plain)-min(lastFourLen, len(plain)):]
 	return prefix, lastFour
 }

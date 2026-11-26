@@ -14,6 +14,8 @@ const (
 	InternalError    = "internal_error"
 	Unauthorized     = "unauthorized"
 	Unavailable      = "unavailable"
+	// InsufficientScope is RFC 6750's name, which WWW-Authenticate repeats.
+	InsufficientScope = "insufficient_scope"
 )
 
 // details is the Problem schema of docs/openapi.yaml. The type stays
