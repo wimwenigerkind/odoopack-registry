@@ -23,6 +23,7 @@ export function useCreateGroup() {
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.groups() })
+      qc.invalidateQueries({ queryKey: queryKeys.users() })
     },
   })
 }
@@ -36,6 +37,7 @@ export function useDeleteGroup() {
       api<void>(`/api/v1/groups/${id}`, { method: "DELETE" }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.groups() })
+      qc.invalidateQueries({ queryKey: queryKeys.users() })
     },
   })
 }

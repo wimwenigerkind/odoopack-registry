@@ -47,7 +47,14 @@ func (r *UserRepository) GetByIdentity(provider, subject string) (*models.User, 
 }
 
 func (r *UserRepository) SetAdmin(id uuid.UUID, isAdmin bool) error {
-	return r.db.Model(&models.User{}).Where("id = ?", id).Update("is_admin", isAdmin).Error
+	res := r.db.Model(&models.User{}).Where("id = ?", id).Update("is_admin", isAdmin)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 func (r *UserRepository) CreateWithIdentity(user *models.User, identity *models.Identity) error {

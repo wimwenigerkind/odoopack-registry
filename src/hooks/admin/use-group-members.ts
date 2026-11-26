@@ -25,6 +25,7 @@ export function useAddGroupMember(groupID: string) {
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.groupMembers(groupID) })
+      qc.invalidateQueries({ queryKey: queryKeys.users() })
     },
   })
 }
@@ -40,6 +41,7 @@ export function useRemoveGroupMember(groupID: string) {
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.groupMembers(groupID) })
+      qc.invalidateQueries({ queryKey: queryKeys.users() })
     },
   })
 }

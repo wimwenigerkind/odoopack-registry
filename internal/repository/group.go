@@ -63,6 +63,24 @@ func (r *GroupRepository) Delete(id uuid.UUID) error {
 	})
 }
 
+// GroupsByUser returns the groups of every user who is in one, in one query.
+func (r *GroupRepository) GroupsByUser() (map[uuid.UUID][]models.Group, error) {
+	var rows []struct {
+		UserID uuid.UUID
+		models.Group
+	}
+	err := r.db.Table("group_memberships AS gm").
+		Select("gm.user_id, groups.*").
+		Joins("JOIN groups ON groups.id = gm.group_id").
+		Order("groups.name").
+		Scan(&rows).Error
+	byUser := make(map[uuid.UUID][]models.Group)
+	for _, row := range rows {
+		byUser[row.UserID] = append(byUser[row.UserID], row.Group)
+	}
+	return byUser, err
+}
+
 func (r *GroupRepository) AddMember(groupID, userID uuid.UUID) error {
 	return r.db.Create(&models.GroupMembership{GroupID: groupID, UserID: userID}).Error
 }

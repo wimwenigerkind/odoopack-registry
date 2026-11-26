@@ -122,7 +122,7 @@ func main() {
 	}
 	authHandler := handler.NewAuthHandler(authRegistry, stateStore, sessionStore, userRepo, groupRepo, integrationRepo, cookieSecure)
 	groupHandler := handler.NewGroupHandler(groupRepo)
-	userHandler := handler.NewUserHandler(userRepo)
+	userHandler := handler.NewUserHandler(userRepo, groupRepo)
 	tokenHandler := handler.NewTokenHandler(tokenRepo)
 	integrationHandler := handler.NewIntegrationHandler(authRegistry, stateStore, integrationRepo, cookieSecure)
 	webhookHandler := handler.NewWebhookHandler(addonRepo, tokenRepo, queue)
@@ -221,6 +221,7 @@ func registerRoutes(r *gin.Engine, mode string, addons *handler.AddonHandler, re
 
 	if mode == "private" {
 		api.GET("/users", requireAdmin, users.List)
+		api.PATCH("/users/:id", requireAdmin, users.Update)
 
 		api.POST("/groups", requireAdmin, groups.Create)
 		api.GET("/groups", requireAdmin, groups.List)

@@ -16,6 +16,11 @@ export interface Group {
   name: string
 }
 
+// A user as the admin list shows it, with the groups they are in.
+export interface AdminUser extends User {
+  groups: Group[]
+}
+
 export interface GroupMembership {
   group_id: string
   user_id: string
