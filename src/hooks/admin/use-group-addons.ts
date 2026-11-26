@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useApiClient } from "@/lib/api"
 import { queryKeys } from "@/lib/query-keys"
-import type { GroupAddonAccess } from "@/lib/types"
+import type { AddonRole, GroupAddonAccess } from "@/lib/types"
 
 export function useGroupAddons(groupID: string) {
   const api = useApiClient()
@@ -16,8 +16,8 @@ export function useGroupAddons(groupID: string) {
 export function useGrantGroupAddon(groupID: string) {
   const api = useApiClient()
   const qc = useQueryClient()
-  return useMutation<void, Error, { addon_id: string }>({
-    meta: { successMessage: "Access granted" },
+  return useMutation<void, Error, { addon_id: string; role: AddonRole }>({
+    meta: { successMessage: "Access saved" },
     mutationFn: (req) =>
       api<void>(`/api/v1/groups/${groupID}/addons`, {
         method: "POST",

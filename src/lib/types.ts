@@ -22,9 +22,12 @@ export interface GroupMembership {
   created_at: string
 }
 
+export type AddonRole = "read" | "write"
+
 export interface GroupAddonAccess {
   group_id: string
   addon_id: string
+  role: AddonRole
   created_at: string
 }
 

@@ -31,7 +31,7 @@ import {
 } from "@/hooks/admin/use-group-members"
 import { useGroup } from "@/hooks/admin/use-group"
 import { useUsers } from "@/hooks/admin/use-users"
-import type { Addon, User } from "@/lib/types"
+import type { Addon, AddonRole, User } from "@/lib/types"
 
 const dangerGhost = "text-destructive hover:bg-destructive/10 hover:text-destructive"
 
@@ -50,6 +50,7 @@ export default function AdminGroupDetailPage() {
 
   const [memberToAdd, setMemberToAdd] = useState("")
   const [addonToAdd, setAddonToAdd] = useState("")
+  const [roleToAdd, setRoleToAdd] = useState<AddonRole>("read")
 
   const usersByID = useMemo(
     () => new Map<string, User>((users ?? []).map((u) => [u.id, u])),
@@ -87,7 +88,7 @@ export default function AdminGroupDetailPage() {
     e.preventDefault()
     if (!addonToAdd) return
     grantAddon.mutate(
-      { addon_id: addonToAdd },
+      { addon_id: addonToAdd, role: roleToAdd },
       { onSuccess: () => setAddonToAdd("") },
     )
   }
@@ -202,6 +203,14 @@ export default function AdminGroupDetailPage() {
                 </option>
               ))}
             </Select>
+            <Select
+              aria-label="Role"
+              value={roleToAdd}
+              onChange={(e) => setRoleToAdd(e.target.value as AddonRole)}
+              className="w-auto"
+            >
+              <RoleOptions />
+            </Select>
             <Button
               type="submit"
               disabled={!addonToAdd}
@@ -219,6 +228,7 @@ export default function AdminGroupDetailPage() {
                 <TR>
                   <TH>Addon</TH>
                   <TH>Visibility</TH>
+                  <TH>Role</TH>
                   <TH>Granted</TH>
                   <TH></TH>
                 </TR>
@@ -255,6 +265,22 @@ export default function AdminGroupDetailPage() {
                           "-"
                         )}
                       </TD>
+                      <TD>
+                        <Select
+                          aria-label={`Role of ${addon?.name ?? a.addon_id}`}
+                          value={a.role}
+                          disabled={grantAddon.isPending}
+                          onChange={(e) =>
+                            grantAddon.mutate({
+                              addon_id: a.addon_id,
+                              role: e.target.value as AddonRole,
+                            })
+                          }
+                          className="w-auto"
+                        >
+                          <RoleOptions />
+                        </Select>
+                      </TD>
                       <TD className="text-muted-foreground">
                         {new Date(a.created_at).toLocaleDateString()}
                       </TD>
@@ -278,5 +304,16 @@ export default function AdminGroupDetailPage() {
         </CardContent>
       </Card>
     </div>
+  )
+}
+
+// write adds syncing and building to read; settings and deletion stay with
+// the repository owner.
+function RoleOptions() {
+  return (
+    <>
+      <option value="read">Read</option>
+      <option value="write">Read and sync</option>
+    </>
   )
 }
