@@ -1,15 +1,27 @@
 import HomePage from "@/pages/home.tsx";
 import {createBrowserRouter, RouterProvider} from "react-router";
 import RootLayout from "@/layouts/root.tsx";
-import AddonDetailPage from "@/pages/addon-detail.tsx";
+import AddonDetailPage, {
+  AddonDetailsTab,
+  AddonReadmeTab,
+  AddonVersionsTab,
+} from "@/pages/addon-detail.tsx";
 import AddonEditPage from "@/pages/addon-edit.tsx";
 import AddonNewPage from "@/pages/addon-new.tsx";
 import RepoDetailPage from "@/pages/repo-detail.tsx";
 import LoginPage from "@/pages/login.tsx";
-import ProfilePage from "@/pages/profile.tsx";
+import ProfilePage, {
+  IntegrationsCard,
+  MyReposCard,
+  ProfileAccountsTab,
+  TokensCard,
+} from "@/pages/profile.tsx";
 import AdminUsersPage from "@/pages/admin/users.tsx";
 import AdminGroupsPage from "@/pages/admin/groups.tsx";
-import AdminGroupDetailPage from "@/pages/admin/group-detail.tsx";
+import AdminGroupDetailPage, {
+  GroupAddonsTab,
+  GroupMembersTab,
+} from "@/pages/admin/group-detail.tsx";
 import { RequireAdmin } from "@/components/require-admin";
 
 const router = createBrowserRouter([
@@ -18,9 +30,26 @@ const router = createBrowserRouter([
     element: <RootLayout/>,
     children: [
       {path:"/", element: <HomePage/>},
-      { path: "/profile", element: <ProfilePage/> },
+      {
+        path: "/profile",
+        element: <ProfilePage/>,
+        children: [
+          { index: true, element: <MyReposCard/> },
+          { path: "tokens", element: <TokensCard/> },
+          { path: "accounts", element: <ProfileAccountsTab/> },
+          { path: "integrations", element: <IntegrationsCard/> },
+        ],
+      },
       { path: "/addons/new", element: <AddonNewPage/> },
-      { path: "/addons/:id", element: <AddonDetailPage/> },
+      {
+        path: "/addons/:id",
+        element: <AddonDetailPage/>,
+        children: [
+          { index: true, element: <AddonReadmeTab/> },
+          { path: "versions", element: <AddonVersionsTab/> },
+          { path: "details", element: <AddonDetailsTab/> },
+        ],
+      },
       { path: "/addons/:id/edit", element: <AddonEditPage/> },
       { path: "/repos/:id", element: <RepoDetailPage/> },
     ]
@@ -30,7 +59,14 @@ const router = createBrowserRouter([
     children: [
       { path: "/admin/users", element: <AdminUsersPage/> },
       { path: "/admin/groups", element: <AdminGroupsPage/> },
-      { path: "/admin/groups/:id", element: <AdminGroupDetailPage/> },
+      {
+        path: "/admin/groups/:id",
+        element: <AdminGroupDetailPage/>,
+        children: [
+          { index: true, element: <GroupMembersTab/> },
+          { path: "addons", element: <GroupAddonsTab/> },
+        ],
+      },
     ]
   }
 ]);

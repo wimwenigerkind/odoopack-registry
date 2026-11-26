@@ -5,9 +5,10 @@ import {
   Plug,
   Trash2,
 } from "lucide-react"
-import type { ComponentType } from "react"
-import { Link } from "react-router"
+import { Link, Outlet } from "react-router"
 import { Avatar } from "@/components/avatar"
+import { TabNav } from "@/components/tab-nav"
+import type { Tab } from "@/components/tab-nav"
 import { TokenManager } from "@/components/token-manager"
 import {
   Badge,
@@ -63,19 +64,18 @@ export default function ProfilePage() {
   if (isError) return <p className="text-destructive">Could not load profile.</p>
   if (!user) return <p>You must be logged in.</p>
 
-  const identities = user.identities ?? []
-  const stats: StatItem[] = [
-    { label: "Repositories", value: repos?.length ?? 0, icon: FolderGit2 },
-    { label: "API tokens", value: tokens?.length ?? 0, icon: KeyRound },
-    { label: "Integrations", value: integrations?.length ?? 0, icon: Plug },
-    { label: "Accounts", value: identities.length, icon: Link2 },
+  const tabs: Tab[] = [
+    { label: "Repositories", to: "/profile", count: repos?.length, icon: FolderGit2 },
+    { label: "API tokens", to: "/profile/tokens", count: tokens?.length, icon: KeyRound },
+    { label: "Accounts", to: "/profile/accounts", count: user.identities?.length, icon: Link2 },
+    { label: "Integrations", to: "/profile/integrations", count: integrations?.length, icon: Plug },
   ]
 
   return (
     <div className="flex flex-col gap-6">
       <Card className="overflow-hidden p-0">
         <div className="h-24 bg-gradient-to-r from-primary/25 via-primary/10 to-transparent" />
-        <div className="-mt-10 flex flex-wrap items-end gap-4 px-6 pb-6">
+        <div className="-mt-10 flex flex-wrap items-end gap-4 px-6 pb-4">
           <div className="overflow-hidden rounded-2xl bg-card ring-4 ring-card">
             <Avatar hash={user.gravatar_hash} size={80} />
           </div>
@@ -92,42 +92,17 @@ export default function ProfilePage() {
             </Badge>
           </div>
         </div>
+        <TabNav className="border-t border-border px-4" tabs={tabs} />
       </Card>
 
-      <Card className="divide-y divide-border sm:flex sm:divide-x sm:divide-y-0">
-        {stats.map((s) => (
-          <StatCell key={s.label} {...s} />
-        ))}
-      </Card>
-
-      <MyReposCard />
-      <TokensCard />
-      <AccountsCard identities={identities} />
-      <IntegrationsCard />
+      <Outlet />
     </div>
   )
 }
 
-type StatItem = {
-  label: string
-  value: number
-  icon: ComponentType<{ className?: string }>
-}
-
-function StatCell({ label, value, icon: Icon }: StatItem) {
-  return (
-    <div className="flex flex-1 items-center gap-3 p-5">
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-        <Icon className="size-5" />
-      </span>
-      <div className="min-w-0">
-        <div className="text-2xl font-semibold leading-none tabular-nums">
-          {value}
-        </div>
-        <div className="mt-1 truncate text-xs text-muted-foreground">{label}</div>
-      </div>
-    </div>
-  )
+export function ProfileAccountsTab() {
+  const { data: user } = useMe()
+  return <AccountsCard identities={user?.identities ?? []} />
 }
 
 function AccountsCard({ identities }: { identities: Identity[] }) {
@@ -135,7 +110,7 @@ function AccountsCard({ identities }: { identities: Identity[] }) {
   const { data: providersData } = useProviders()
   const providers = providersData?.providers ?? []
   const linkHref = (provider: string) =>
-    `${BACKEND_BASE}/auth/${provider}/link?return_to=${encodeURIComponent("/profile")}`
+    `${BACKEND_BASE}/auth/${provider}/link?return_to=${encodeURIComponent("/profile/accounts")}`
 
   return (
     <Card>
@@ -211,7 +186,7 @@ function AccountsCard({ identities }: { identities: Identity[] }) {
   )
 }
 
-function MyReposCard() {
+export function MyReposCard() {
   const { data: repos, isLoading, isError } = useMyRepos()
   return (
     <Card>
@@ -283,7 +258,7 @@ function MyReposCard() {
   )
 }
 
-function TokensCard() {
+export function TokensCard() {
   const query = useTokens()
   const createToken = useCreateToken()
   const deleteToken = useDeleteToken()
@@ -311,7 +286,7 @@ function TokensCard() {
   )
 }
 
-function IntegrationsCard() {
+export function IntegrationsCard() {
   const { data: integrations, isLoading, isError } = useIntegrations()
   const {
     data: providersData,
@@ -323,7 +298,7 @@ function IntegrationsCard() {
 
   const providers = providersData?.providers ?? []
   const connectHref = (provider: string) =>
-    `${BACKEND_BASE}/integrations/${provider}/connect?return_to=${encodeURIComponent("/profile")}`
+    `${BACKEND_BASE}/integrations/${provider}/connect?return_to=${encodeURIComponent("/profile/integrations")}`
 
   return (
     <Card>

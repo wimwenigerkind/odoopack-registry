@@ -2,6 +2,7 @@ import {
   Boxes,
   Download,
   FileText,
+  Info,
   Package,
   Pencil,
   RefreshCw,
@@ -9,9 +10,10 @@ import {
 } from "lucide-react"
 import { useMemo, useState } from "react"
 import type { ReactNode } from "react"
-import { Link, useNavigate, useParams } from "react-router"
+import { Link, Outlet, useNavigate, useOutletContext, useParams } from "react-router"
 import { Avatar } from "@/components/avatar"
 import { PageHeader } from "@/components/page-header"
+import { TabNav } from "@/components/tab-nav"
 import {
   Badge,
   Button,
@@ -36,26 +38,20 @@ import { useAddonReadme } from "@/hooks/addons/use-addon-readme"
 import { useDeleteAddon } from "@/hooks/addons/use-delete-addon"
 import { useDeleteVersion } from "@/hooks/addons/use-delete-version"
 import { useSyncAddon } from "@/hooks/addons/use-sync-addon"
-import type { AddonVersion } from "@/lib/types"
+import type { AddonDetail, AddonVersion } from "@/lib/types"
 
 export default function AddonDetailPage() {
   const { id = "" } = useParams()
   const { data: addon, isLoading, isError } = useAddon(id)
   const sync = useSyncAddon(id)
-  const deleteVersion = useDeleteVersion(id)
-  const deleteAddon = useDeleteAddon()
-  const navigate = useNavigate()
 
   if (isLoading) return <DetailSkeleton />
   if (isError) return <p className="text-destructive">Could not load addon.</p>
   if (!addon) return <p>Addon not found.</p>
 
+  const base = `/addons/${addon.id}`
   const versions = addon.versions ?? []
-  const integration = addon.repo?.integration
-  const latest =
-    versions.find((v) => v.is_latest) ??
-    versions.find((v) => v.status === "ready") ??
-    versions[0]
+  const latest = latestVersion(versions)
   const seriesList = Array.from(
     new Set(
       versions
@@ -127,8 +123,124 @@ export default function AddonDetailPage() {
 
       <InstallSnippet name={addon.name} />
 
-      <ReadmeSection addonId={addon.id} versions={versions} />
+      <TabNav
+        className="border-b border-border"
+        tabs={[
+          { label: "Readme", to: base, icon: FileText },
+          { label: "Versions", to: `${base}/versions`, count: versions.length, icon: Boxes },
+          { label: "Details", to: `${base}/details`, icon: Info },
+        ]}
+      />
+      <Outlet context={addon} />
+    </div>
+  )
+}
 
+
+export function AddonReadmeTab() {
+  const addon = useOutletContext<AddonDetail>()
+  return <ReadmeSection addonId={addon.id} versions={addon.versions ?? []} />
+}
+
+export function AddonVersionsTab() {
+  const addon = useOutletContext<AddonDetail>()
+  const deleteVersion = useDeleteVersion(addon.id)
+  const versions = addon.versions ?? []
+  return (
+    <section className="flex flex-col gap-3">
+      {versions.length === 0 ? (
+        <EmptyState
+          icon={Package}
+          title="No versions yet"
+          description="Sync the addon to discover tags and branches."
+        />
+      ) : (
+        <Table>
+          <THead>
+            <TR>
+              <TH>Version</TH>
+              <TH>Ref</TH>
+              <TH>Status</TH>
+              <TH>Size</TH>
+              <TH>Built</TH>
+              <TH></TH>
+              {addon.can_manage && <TH></TH>}
+            </TR>
+          </THead>
+          <TBody>
+            {versions.map((v) => (
+              <TR key={v.id}>
+                <TD className="font-medium">
+                  <span className="inline-flex items-center gap-2">
+                    {v.version}
+                    {v.is_latest && <Badge variant="success">latest</Badge>}
+                  </span>
+                </TD>
+                <TD className="text-muted-foreground">
+                  <span className="text-xs">{v.ref_type}</span>{" "}
+                  <code className="text-xs">{v.ref_value.slice(0, 8)}</code>
+                </TD>
+                <TD>
+                  <StatusBadge status={v.status} />
+                </TD>
+                <TD className="text-muted-foreground">{formatSize(v.size_bytes)}</TD>
+                <TD className="text-muted-foreground">
+                  {v.built_at
+                    ? new Date(v.built_at).toLocaleDateString()
+                    : "-"}
+                </TD>
+                <TD>
+                  {v.status === "ready" ? (
+                    <a
+                      href={`/api/v1/addons/${addon.id}/versions/${encodeURIComponent(v.version)}/download`}
+                      className="inline-flex items-center gap-1 text-primary"
+                    >
+                      <Download className="size-4" />
+                      Download
+                    </a>
+                  ) : (
+                    <span className="text-muted-foreground">-</span>
+                  )}
+                </TD>
+                {addon.can_manage && (
+                  <TD className="text-right">
+                    <ConfirmDialog
+                      trigger={
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label={`Delete version ${v.version}`}
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
+                      }
+                      title={`Delete version ${v.version}?`}
+                      description="This removes the version and its built zipball."
+                      confirmLabel="Delete"
+                      destructive
+                      loading={deleteVersion.isPending}
+                      onConfirm={() => deleteVersion.mutate(v.version)}
+                    />
+                  </TD>
+                )}
+              </TR>
+            ))}
+          </TBody>
+        </Table>
+      )}
+    </section>
+  )
+}
+
+export function AddonDetailsTab() {
+  const addon = useOutletContext<AddonDetail>()
+  const deleteAddon = useDeleteAddon()
+  const navigate = useNavigate()
+  const versions = addon.versions ?? []
+  const integration = addon.repo?.integration
+  const latest = latestVersion(versions)
+  return (
+    <div className="flex flex-col gap-6">
       <Card className="p-5">
         <dl className="grid grid-cols-1 gap-x-8 gap-y-4 text-sm sm:grid-cols-2">
           <Detail label="Repository">
@@ -188,96 +300,7 @@ export default function AddonDetailPage() {
           )}
         </dl>
       </Card>
-
       <RequiresSection versions={versions} />
-
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">
-          Versions{" "}
-          <span className="font-normal text-muted-foreground">({versions.length})</span>
-        </h2>
-        {versions.length === 0 ? (
-          <EmptyState
-            icon={Package}
-            title="No versions yet"
-            description="Sync the addon to discover tags and branches."
-          />
-        ) : (
-          <Table>
-            <THead>
-              <TR>
-                <TH>Version</TH>
-                <TH>Ref</TH>
-                <TH>Status</TH>
-                <TH>Size</TH>
-                <TH>Built</TH>
-                <TH></TH>
-                {addon.can_manage && <TH></TH>}
-              </TR>
-            </THead>
-            <TBody>
-              {versions.map((v) => (
-                <TR key={v.id}>
-                  <TD className="font-medium">
-                    <span className="inline-flex items-center gap-2">
-                      {v.version}
-                      {v.is_latest && <Badge variant="success">latest</Badge>}
-                    </span>
-                  </TD>
-                  <TD className="text-muted-foreground">
-                    <span className="text-xs">{v.ref_type}</span>{" "}
-                    <code className="text-xs">{v.ref_value.slice(0, 8)}</code>
-                  </TD>
-                  <TD>
-                    <StatusBadge status={v.status} />
-                  </TD>
-                  <TD className="text-muted-foreground">{formatSize(v.size_bytes)}</TD>
-                  <TD className="text-muted-foreground">
-                    {v.built_at
-                      ? new Date(v.built_at).toLocaleDateString()
-                      : "-"}
-                  </TD>
-                  <TD>
-                    {v.status === "ready" ? (
-                      <a
-                        href={`/api/v1/addons/${addon.id}/versions/${encodeURIComponent(v.version)}/download`}
-                        className="inline-flex items-center gap-1 text-primary"
-                      >
-                        <Download className="size-4" />
-                        Download
-                      </a>
-                    ) : (
-                      <span className="text-muted-foreground">-</span>
-                    )}
-                  </TD>
-                  {addon.can_manage && (
-                    <TD className="text-right">
-                      <ConfirmDialog
-                        trigger={
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            aria-label={`Delete version ${v.version}`}
-                          >
-                            <Trash2 className="size-4" />
-                          </Button>
-                        }
-                        title={`Delete version ${v.version}?`}
-                        description="This removes the version and its built zipball."
-                        confirmLabel="Delete"
-                        destructive
-                        loading={deleteVersion.isPending}
-                        onConfirm={() => deleteVersion.mutate(v.version)}
-                      />
-                    </TD>
-                  )}
-                </TR>
-              ))}
-            </TBody>
-          </Table>
-        )}
-      </section>
-
       {addon.can_manage && (
         <Card className="border-destructive/30 p-5">
           <h2 className="text-base font-semibold text-destructive">Danger zone</h2>
@@ -452,6 +475,14 @@ function ReadmeSection({
         )}
       </div>
     </Card>
+  )
+}
+
+function latestVersion(versions: AddonVersion[]): AddonVersion | undefined {
+  return (
+    versions.find((v) => v.is_latest) ??
+    versions.find((v) => v.status === "ready") ??
+    versions[0]
   )
 }
 
