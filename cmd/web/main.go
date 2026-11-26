@@ -148,9 +148,9 @@ func main() {
 	requireAuth := middleware.RequireAuth(sessionStore)
 	requireAdmin := middleware.RequireAdmin(sessionStore, userRepo)
 	optionalAuth := middleware.OptionalAuth(sessionStore)
-	apiKeyOptional := middleware.ApiKeyOptional(tokenRepo)
+	registryAuth := middleware.RegistryAuth(tokenRepo, mode, baseURL)
 	sameOrigin := middleware.SameOrigin(append([]string{baseURL}, origins...))
-	registerRoutes(r, mode, addonHandler, repoHandler, downloadHandler, triggerHandler, registryHandler, authHandler, groupHandler, userHandler, tokenHandler, integrationHandler, webhookHandler, requireAuth, requireAdmin, optionalAuth, apiKeyOptional, sameOrigin)
+	registerRoutes(r, mode, addonHandler, repoHandler, downloadHandler, triggerHandler, registryHandler, authHandler, groupHandler, userHandler, tokenHandler, integrationHandler, webhookHandler, requireAuth, requireAdmin, optionalAuth, registryAuth, sameOrigin)
 
 	registerHealth(r, func(ctx context.Context) error {
 		sqlDB, err := db.DB()
@@ -191,7 +191,7 @@ func main() {
 	}
 }
 
-func registerRoutes(r *gin.Engine, mode string, addons *handler.AddonHandler, repos *handler.RepoHandler, downloads *handler.DownloadHandler, triggers *handler.TriggerHandler, registry *handler.RegistryHandler, authH *handler.AuthHandler, groups *handler.GroupHandler, users *handler.UserHandler, tokens *handler.TokenHandler, integrations *handler.IntegrationHandler, webhooks *handler.WebhookHandler, requireAuth, requireAdmin, optionalAuth, apiKeyOptional, sameOrigin gin.HandlerFunc) {
+func registerRoutes(r *gin.Engine, mode string, addons *handler.AddonHandler, repos *handler.RepoHandler, downloads *handler.DownloadHandler, triggers *handler.TriggerHandler, registry *handler.RegistryHandler, authH *handler.AuthHandler, groups *handler.GroupHandler, users *handler.UserHandler, tokens *handler.TokenHandler, integrations *handler.IntegrationHandler, webhooks *handler.WebhookHandler, requireAuth, requireAdmin, optionalAuth, registryAuth, sameOrigin gin.HandlerFunc) {
 	api := r.Group("/api/v1", sameOrigin)
 	{
 		api.GET("/me", requireAuth, authH.Me)
@@ -236,8 +236,8 @@ func registerRoutes(r *gin.Engine, mode string, addons *handler.AddonHandler, re
 
 	reg := r.Group("/registry/v1")
 	{
-		reg.GET("/addons/*name", apiKeyOptional, registry.Get)
-		reg.GET("/zipball/:addon_id/:reference", apiKeyOptional, registry.Zipball)
+		reg.GET("/addons/*name", registryAuth, registry.Get)
+		reg.GET("/zipball/:addon_id/:reference", registryAuth, registry.Zipball)
 	}
 
 	r.GET("/auth/providers", authH.ListProviders)

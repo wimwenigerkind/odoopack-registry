@@ -3,6 +3,7 @@ package handler
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -52,39 +53,51 @@ func currentUserIDPtr(c *gin.Context) *uuid.UUID {
 }
 
 func isCurrentUserAdmin(c *gin.Context, users *repository.UserRepository) bool {
+	admin, _ := currentUserIsAdmin(c, users)
+	return admin
+}
+
+func currentUserIsAdmin(c *gin.Context, users *repository.UserRepository) (bool, error) {
 	uid, ok := middleware.CurrentUserID(c)
 	if !ok {
-		return false
+		return false, nil
 	}
 	u, err := users.GetByID(uid)
-	if err != nil || u == nil {
-		return false
+	if errors.Is(err, repository.ErrNotFound) {
+		return false, nil
 	}
-	return u.IsAdmin
+	if err != nil {
+		return false, err
+	}
+	return u.IsAdmin, nil
 }
 
 func canReadAddon(c *gin.Context, addon *models.Addon, groups *repository.GroupRepository, users *repository.UserRepository, mode string) bool {
+	can, _ := readsAddon(c, addon, groups, users, mode)
+	return can
+}
+
+// readsAddon reports a failed lookup as an error, so that the registry does
+// not answer 404 for it: the CLI would move on to the next index.
+func readsAddon(c *gin.Context, addon *models.Addon, groups *repository.GroupRepository, users *repository.UserRepository, mode string) (bool, error) {
 	if addon.Visibility == models.VisibilityPublic && mode != "private" {
-		return true
+		return true, nil
 	}
 	uid, ok := middleware.CurrentUserID(c)
 	if !ok {
-		return false
+		return false, nil
 	}
 	if addon.Visibility == models.VisibilityPublic {
-		return true
+		return true, nil
 	}
-	if isCurrentUserAdmin(c, users) {
-		return true
+	admin, err := currentUserIsAdmin(c, users)
+	if err != nil || admin {
+		return admin, err
 	}
 	if addon.Repo != nil && addon.Repo.OwnerID == uid {
-		return true
+		return true, nil
 	}
-	can, err := groups.UserCanReadAddon(uid, addon.ID)
-	if err != nil {
-		return false
-	}
-	return can
+	return groups.UserCanReadAddon(uid, addon.ID)
 }
 
 func canWriteAddon(c *gin.Context, addon *models.Addon, users *repository.UserRepository) bool {

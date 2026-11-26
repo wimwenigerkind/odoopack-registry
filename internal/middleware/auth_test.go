@@ -1,6 +1,8 @@
 package middleware
 
 import (
+	"errors"
+	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
@@ -15,9 +17,13 @@ import (
 type fakeTokens struct {
 	byHash  map[string]models.ApiToken
 	touched []uuid.UUID
+	err     error
 }
 
 func (f *fakeTokens) GetByHash(hash string) (*models.ApiToken, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
 	tok, ok := f.byHash[hash]
 	if !ok {
 		return nil, repository.ErrNotFound
@@ -81,5 +87,80 @@ func TestBearerUserID(t *testing.T) {
 				t.Errorf("last used touched %d times, want %d", len(store.touched), wantTouched)
 			}
 		})
+	}
+}
+
+func TestRegistryAuth(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	userID := uuid.New()
+	past := time.Now().Add(-time.Hour)
+	store := &fakeTokens{byHash: map[string]models.ApiToken{
+		apitoken.Hash("odp_valid"):   {Base: models.Base{ID: uuid.New()}, UserID: userID},
+		apitoken.Hash("odp_expired"): {Base: models.Base{ID: uuid.New()}, UserID: userID, ExpiresAt: &past},
+	}}
+	down := &fakeTokens{err: errors.New("connection refused")}
+	const realm = "https://registry.example.com"
+
+	tests := []struct {
+		name      string
+		tokens    *fakeTokens
+		mode      string
+		header    string
+		status    int
+		body      string
+		challenge string
+	}{
+		{"public without token", store, "public", "", http.StatusOK, "anonymous", ""},
+		{"public with valid token", store, "public", "Bearer odp_valid", http.StatusOK, userID.String(), ""},
+		{"private with valid token", store, "private", "Bearer odp_valid", http.StatusOK, userID.String(), ""},
+		{"private without token", store, "private", "", http.StatusUnauthorized, "", `Bearer realm="` + realm + `"`},
+		{"unknown token", store, "public", "Bearer odp_unknown", http.StatusUnauthorized, "", `Bearer realm="` + realm + `", error="invalid_token"`},
+		{"expired token", store, "public", "Bearer odp_expired", http.StatusUnauthorized, "", `Bearer realm="` + realm + `", error="invalid_token"`},
+		{"other scheme", store, "public", "Basic dXNlcjpwYXNz", http.StatusUnauthorized, "", `Bearer realm="` + realm + `", error="invalid_token"`},
+		{"lookup fails", down, "public", "Bearer odp_valid", http.StatusServiceUnavailable, "", ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r := gin.New()
+			r.GET("/registry/v1/addons/*name", RegistryAuth(tc.tokens, tc.mode, realm), whoami)
+			req := httptest.NewRequest(http.MethodGet, "/registry/v1/addons/acme/x", nil)
+			if tc.header != "" {
+				req.Header.Set("Authorization", tc.header)
+			}
+			w := serve(r, req)
+			if w.Code != tc.status {
+				t.Fatalf("status = %d, want %d: %s", w.Code, tc.status, w.Body)
+			}
+			if tc.body != "" && w.Body.String() != tc.body {
+				t.Errorf("body = %q, want %q", w.Body.String(), tc.body)
+			}
+			if got := w.Header().Get("WWW-Authenticate"); got != tc.challenge {
+				t.Errorf("WWW-Authenticate = %q, want %q", got, tc.challenge)
+			}
+			if tc.status >= 400 && w.Header().Get("Content-Type") != "application/problem+json" {
+				t.Errorf("Content-Type = %q, want application/problem+json", w.Header().Get("Content-Type"))
+			}
+		})
+	}
+}
+
+func TestRegistryAuthPrincipal(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	userID, tokenID := uuid.New(), uuid.New()
+	store := &fakeTokens{byHash: map[string]models.ApiToken{
+		apitoken.Hash("odp_valid"): {Base: models.Base{ID: tokenID}, UserID: userID},
+	}}
+	var got Principal
+	r := gin.New()
+	r.GET("/registry/v1/addons/*name", RegistryAuth(store, "private", "https://registry.example.com"), func(c *gin.Context) {
+		got, _ = CurrentPrincipal(c)
+	})
+	req := httptest.NewRequest(http.MethodGet, "/registry/v1/addons/acme/x", nil)
+	req.Header.Set("Authorization", "Bearer odp_valid")
+	serve(r, req)
+
+	want := Principal{Kind: PrincipalUser, ID: userID, TokenID: tokenID}
+	if got != want {
+		t.Errorf("principal = %+v, want %+v", got, want)
 	}
 }

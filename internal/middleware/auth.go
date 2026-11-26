@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -12,13 +13,39 @@ import (
 	"github.com/wimwenigerkind/odoopack-registry/internal/apitoken"
 	"github.com/wimwenigerkind/odoopack-registry/internal/auth"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
+	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
 )
 
 const (
-	contextKeyUserID  = "auth.user_id"
-	contextKeySession = "auth.session"
+	contextKeyPrincipal = "auth.principal"
+	contextKeySession   = "auth.session"
 )
+
+type PrincipalKind string
+
+const PrincipalUser PrincipalKind = "user"
+
+// Principal is whoever a request acts for. TokenID is uuid.Nil for a browser
+// session.
+type Principal struct {
+	Kind    PrincipalKind
+	ID      uuid.UUID
+	TokenID uuid.UUID
+}
+
+func setPrincipal(c *gin.Context, p Principal) {
+	c.Set(contextKeyPrincipal, p)
+}
+
+func CurrentPrincipal(c *gin.Context) (Principal, bool) {
+	raw, ok := c.Get(contextKeyPrincipal)
+	if !ok {
+		return Principal{}, false
+	}
+	p, ok := raw.(Principal)
+	return p, ok
+}
 
 func RequireAdmin(sessions auth.SessionStore, users *repository.UserRepository) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -32,11 +59,16 @@ func RequireAdmin(sessions auth.SessionStore, users *repository.UserRepository) 
 			return
 		}
 		user, err := users.GetByID(sess.UserID)
-		if err != nil || user == nil || !user.IsAdmin {
+		if err != nil && !errors.Is(err, repository.ErrNotFound) {
+			slog.Error("admin lookup failed", "error", err)
+			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+			return
+		}
+		if user == nil || !user.IsAdmin {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "admin required"})
 			return
 		}
-		c.Set(contextKeyUserID, sess.UserID)
+		setPrincipal(c, Principal{Kind: PrincipalUser, ID: sess.UserID})
 		c.Set(contextKeySession, sess)
 		c.Next()
 	}
@@ -53,7 +85,7 @@ func RequireAuth(sessions auth.SessionStore) gin.HandlerFunc {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "not authenticated"})
 			return
 		}
-		c.Set(contextKeyUserID, sess.UserID)
+		setPrincipal(c, Principal{Kind: PrincipalUser, ID: sess.UserID})
 		c.Set(contextKeySession, sess)
 		c.Next()
 	}
@@ -67,7 +99,7 @@ func OptionalAuth(sessions auth.SessionStore) gin.HandlerFunc {
 			slog.Debug("session store unavailable, continuing anonymously", "err", err)
 		}
 		if ok && sess.UserID != uuid.Nil {
-			c.Set(contextKeyUserID, sess.UserID)
+			setPrincipal(c, Principal{Kind: PrincipalUser, ID: sess.UserID})
 			c.Set(contextKeySession, sess)
 		}
 		c.Next()
@@ -80,47 +112,88 @@ type TokenStore interface {
 	TouchLastUsed(id uuid.UUID, now time.Time) error
 }
 
-func ApiKeyOptional(tokens TokenStore) gin.HandlerFunc {
+// RegistryAuth authenticates the /registry/v1 routes. A token that is sent
+// but not accepted answers 401, never 404: the CLI moves on to the next index
+// on 404, so an expired token would resolve a private name from a public
+// registry. For the same reason a private instance answers 401 to a request
+// without a token.
+func RegistryAuth(tokens TokenStore, mode, realm string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if _, exists := c.Get(contextKeyUserID); exists {
+		header := c.GetHeader("Authorization")
+		if header == "" {
+			if mode == "private" {
+				abortUnauthorized(c, realm, "", "this registry needs a token")
+				return
+			}
 			c.Next()
 			return
 		}
-		if userID, ok := BearerUserID(c, tokens, time.Now()); ok {
-			c.Set(contextKeyUserID, userID)
+		principal, err := bearerToken(header, tokens, time.Now())
+		switch {
+		case errors.Is(err, errInvalidToken):
+			abortUnauthorized(c, realm, "invalid_token", "the token is unknown, expired or revoked")
+		case err != nil:
+			slog.Error("token lookup failed", "err", err)
+			c.Header("Retry-After", "5")
+			problem.Abort(c, http.StatusServiceUnavailable, problem.Unavailable, "the token cannot be checked right now")
+		default:
+			setPrincipal(c, principal)
+			c.Next()
 		}
-		c.Next()
 	}
 }
 
-func BearerUserID(c *gin.Context, tokens TokenStore, now time.Time) (uuid.UUID, bool) {
-	if tokens == nil {
-		return uuid.Nil, false
+func abortUnauthorized(c *gin.Context, realm, bearerError, detail string) {
+	challenge := fmt.Sprintf("Bearer realm=%q", realm)
+	if bearerError != "" {
+		challenge += fmt.Sprintf(", error=%q", bearerError)
 	}
-	header := c.GetHeader("Authorization")
+	c.Header("WWW-Authenticate", challenge)
+	problem.Abort(c, http.StatusUnauthorized, problem.Unauthorized, detail)
+}
+
+var errInvalidToken = errors.New("invalid token")
+
+// bearerToken returns errInvalidToken for a header that carries no valid,
+// unexpired token, and any other error when the lookup itself failed.
+func bearerToken(header string, tokens TokenStore, now time.Time) (Principal, error) {
 	const prefix = "Bearer "
-	if !strings.HasPrefix(header, prefix) {
-		return uuid.Nil, false
+	if tokens == nil || !strings.HasPrefix(header, prefix) {
+		return Principal{}, errInvalidToken
 	}
 	plain := strings.TrimSpace(header[len(prefix):])
 	if plain == "" {
-		return uuid.Nil, false
+		return Principal{}, errInvalidToken
 	}
 	tok, err := tokens.GetByHash(apitoken.Hash(plain))
-	if err != nil || tok == nil || apitoken.Expired(tok.ExpiresAt, now) {
-		return uuid.Nil, false
+	if errors.Is(err, repository.ErrNotFound) {
+		return Principal{}, errInvalidToken
+	}
+	if err != nil {
+		return Principal{}, err
+	}
+	if tok == nil || apitoken.Expired(tok.ExpiresAt, now) {
+		return Principal{}, errInvalidToken
 	}
 	_ = tokens.TouchLastUsed(tok.ID, now)
-	return tok.UserID, true
+	return Principal{Kind: PrincipalUser, ID: tok.UserID, TokenID: tok.ID}, nil
 }
 
-func CurrentUserID(c *gin.Context) (uuid.UUID, bool) {
-	raw, ok := c.Get(contextKeyUserID)
-	if !ok {
+func BearerUserID(c *gin.Context, tokens TokenStore, now time.Time) (uuid.UUID, bool) {
+	p, err := bearerToken(c.GetHeader("Authorization"), tokens, now)
+	if err != nil || p.Kind != PrincipalUser {
 		return uuid.Nil, false
 	}
-	id, ok := raw.(uuid.UUID)
-	return id, ok
+	return p.ID, true
+}
+
+// CurrentUserID is ok only when the request acts for a user.
+func CurrentUserID(c *gin.Context) (uuid.UUID, bool) {
+	p, ok := CurrentPrincipal(c)
+	if !ok || p.Kind != PrincipalUser {
+		return uuid.Nil, false
+	}
+	return p.ID, true
 }
 
 func CurrentSession(c *gin.Context) (auth.Session, bool) {

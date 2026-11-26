@@ -1,16 +1,20 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/pb33f/libopenapi"
 	validator "github.com/pb33f/libopenapi-validator"
+	"github.com/wimwenigerkind/odoopack-registry/internal/middleware"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
+	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
 )
 
 // The contract test runs without Postgres: the repositories are concrete gorm
@@ -85,7 +89,7 @@ func TestRegistryContract(t *testing.T) {
 	r.GET("/registry/v1/addons/*name", func(c *gin.Context) {
 		addon, ok := byName[c.Param("name")[1:]]
 		if !ok {
-			problem(c, http.StatusNotFound, codeNotFound, "addon not found")
+			writeProblem(c, http.StatusNotFound, codeNotFound, "addon not found")
 			return
 		}
 		c.JSON(http.StatusOK, registryResponse(addon, contractBaseURL))
@@ -97,11 +101,11 @@ func TestRegistryContract(t *testing.T) {
 	r.GET("/registry/v1/zipball/:addon_id/:reference", func(c *gin.Context) {
 		switch c.Param("addon_id") + "/" + c.Param("reference") {
 		case valid + "/6b6c390a387c81ee604b602e49ca6c35646cc619":
-			problem(c, http.StatusNotFound, codeNotFound, "reference not found")
+			writeProblem(c, http.StatusNotFound, codeNotFound, "reference not found")
 		case valid + "/0d1f2b3c4a5e6f708192a3b4c5d6e7f809182736":
-			problem(c, http.StatusConflict, codeConflict, "version not ready: building")
+			writeProblem(c, http.StatusConflict, codeConflict, "version not ready: building")
 		case valid + "/deadbeef":
-			problem(c, http.StatusInternalServerError, codeInternalError, "internal error")
+			writeProblem(c, http.StatusInternalServerError, codeInternalError, "internal error")
 		default:
 			zipball(c)
 		}
@@ -156,5 +160,61 @@ func TestRegistryResponseLeavesOutVersionsOutsideTheContract(t *testing.T) {
 	}
 	if len(resp.Versions) != 2 {
 		t.Fatalf("got %d versions, want the 2 valid ready ones", len(resp.Versions))
+	}
+}
+
+type contractTokens struct{ err error }
+
+func (f contractTokens) GetByHash(string) (*models.ApiToken, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	return nil, repository.ErrNotFound
+}
+
+func (contractTokens) TouchLastUsed(uuid.UUID, time.Time) error { return nil }
+
+// TestRegistryAuthContract runs the real authentication middleware in front of
+// the registry routes and checks its answers against docs/openapi.yaml.
+func TestRegistryAuthContract(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	v := contractValidator(t)
+	never := func(c *gin.Context) { t.Errorf("handler ran for %s", c.Request.URL) }
+
+	tests := []struct {
+		name   string
+		tokens middleware.TokenStore
+		mode   string
+		token  string
+		path   string
+		status int
+	}{
+		{"private without token", contractTokens{}, "private", "", "/registry/v1/addons/acme/health-check", http.StatusUnauthorized},
+		{"unknown token", contractTokens{}, "public", "odp_unknown", "/registry/v1/addons/essentials", http.StatusUnauthorized},
+		{"unknown token on zipball", contractTokens{}, "public", "odp_unknown", "/registry/v1/zipball/f1740dd9-ca0e-42fd-a63b-b553d3fd3882/6b6c390a387c81ee604b602e49ca6c35646cc619", http.StatusUnauthorized},
+		{"token lookup fails", contractTokens{err: errors.New("connection refused")}, "public", "odp_any", "/registry/v1/addons/acme/health-check", http.StatusServiceUnavailable},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r := gin.New()
+			auth := middleware.RegistryAuth(tc.tokens, tc.mode, contractBaseURL)
+			r.GET("/registry/v1/addons/*name", auth, never)
+			r.GET("/registry/v1/zipball/:addon_id/:reference", auth, never)
+			req := httptest.NewRequest(http.MethodGet, contractBaseURL+tc.path, nil)
+			if tc.token != "" {
+				req.Header.Set("Authorization", "Bearer "+tc.token)
+			}
+			rec := httptest.NewRecorder()
+			r.ServeHTTP(rec, req)
+			if rec.Code != tc.status {
+				t.Fatalf("status = %d, want %d: %s", rec.Code, tc.status, rec.Body)
+			}
+			if ok, errs := v.ValidateHttpResponse(req, rec.Result()); !ok {
+				for _, e := range errs {
+					t.Errorf("%s\n%v", e, e.SchemaValidationErrors)
+				}
+				t.Logf("body: %s", rec.Body)
+			}
+		})
 	}
 }

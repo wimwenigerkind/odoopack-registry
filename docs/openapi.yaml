@@ -12,10 +12,22 @@ info:
 
     ## Authentication and instance mode
 
-    Every operation takes an optional API token as `Authorization: Bearer
-    <token>`. Users create tokens in the web frontend. A token that is
-    missing, malformed or unknown is ignored and the request runs as
-    anonymous; these operations never answer `401`.
+    Every operation takes a token as `Authorization: Bearer <token>`. A
+    token is an opaque string; a client must not assume its length, prefix
+    or lifetime, and must expect `401` at any time, for example when a short
+    lived token expires.
+
+    - A token that is sent but unknown, expired or revoked, or an
+      `Authorization` header of another scheme, answers `401` with
+      `WWW-Authenticate: Bearer realm="<base_url>", error="invalid_token"`.
+    - Without a token a request runs as anonymous on a `public` instance and
+      answers `401` on a `private` instance.
+    - When the token or a permission cannot be checked, the answer is `503`
+      or `500`, never `404`.
+
+    A client that searches several registries in turn moves on to the next
+    one only on `404`; `401` and `5xx` must stop it, so that a name never
+    resolves from another registry because a token failed.
 
     What a caller may read depends on the instance mode (`instance.mode`):
 
@@ -75,8 +87,10 @@ paths:
         - $ref: '#/components/parameters/AddonName'
       responses:
         '200': { $ref: '#/components/responses/Addon' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/AddonNotFound' }
         '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
   /registry/v1/addons/{name}:
     get:
@@ -92,8 +106,10 @@ paths:
         - $ref: '#/components/parameters/AddonName'
       responses:
         '200': { $ref: '#/components/responses/Addon' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/AddonNotFound' }
         '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
   /registry/v1/zipball/{addon_id}/{reference}:
     get:
@@ -148,6 +164,7 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404':
           description: |
             `not_found`: the addon does not exist, the caller may not read
@@ -165,6 +182,7 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
         '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
 components:
   securitySchemes:
@@ -172,8 +190,8 @@ components:
       type: http
       scheme: bearer
       description: |
-        An API token of a user, created in the web frontend. Optional; see the
-        description of the API for what it unlocks.
+        A registry token: an opaque bearer string. See the description of
+        the API for when it is needed and what it unlocks.
 
   parameters:
     Vendor:
@@ -220,6 +238,24 @@ components:
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
+    Unauthorized:
+      description: '`unauthorized`: the token is unknown, expired or revoked, or a `private` instance got no token.'
+      headers:
+        WWW-Authenticate:
+          description: '`Bearer realm="<base_url>"`, with `error="invalid_token"` when a token was sent.'
+          schema: { type: string }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unavailable:
+      description: '`unavailable`: the token cannot be checked right now. Retry after the delay in `Retry-After`.'
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying.
+          schema: { type: integer }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
 
   schemas:
     # ------------------------------------------------------------ errors
@@ -243,6 +279,8 @@ components:
         - not_found
         - conflict
         - internal_error
+        - unauthorized
+        - unavailable
 
     # ------------------------------------------------------------ names
     PackageName:
