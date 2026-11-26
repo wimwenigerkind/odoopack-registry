@@ -199,7 +199,7 @@ func (h *RegistryHandler) Zipball(c *gin.Context) {
 		return
 	}
 
-	if !canWriteAddon(c, addon, h.users) {
+	if !canWriteAddon(c, addon, h.groups, h.users) {
 		writeProblem(c, http.StatusNotFound, codeNotFound, "reference not found")
 		return
 	}

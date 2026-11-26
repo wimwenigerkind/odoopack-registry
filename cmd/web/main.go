@@ -109,7 +109,7 @@ func main() {
 	addonHandler := handler.NewAddonHandler(addonRepo, repoRepo, versionRepo, groupRepo, userRepo, integrationRepo, store, mode)
 	repoHandler := handler.NewRepoHandler(repoRepo, addonRepo, groupRepo, userRepo, integrationRepo, mode)
 	downloadHandler := handler.NewDownloadHandler(addonRepo, versionRepo, groupRepo, userRepo, store, mode)
-	triggerHandler := handler.NewTriggerHandler(addonRepo, userRepo, syncTriggerRepo, queue, limits.SyncInterval)
+	triggerHandler := handler.NewTriggerHandler(addonRepo, groupRepo, userRepo, syncTriggerRepo, queue, limits.SyncInterval)
 	registryHandler := handler.NewRegistryHandler(addonRepo, groupRepo, userRepo, integrationRepo, authRegistry, store, mode, baseURL, git.SizeLimits{Clone: limits.CloneMaxSize, Zip: limits.ZipMaxSize})
 	var explicitSecure *bool
 	if viper.IsSet("auth.cookie_secure") {

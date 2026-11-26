@@ -131,7 +131,8 @@ func (h *GroupHandler) ListMembers(c *gin.Context) {
 }
 
 type grantAddonRequest struct {
-	AddonID uuid.UUID `json:"addon_id" binding:"required"`
+	AddonID uuid.UUID        `json:"addon_id" binding:"required"`
+	Role    models.AddonRole `json:"role" binding:"required,oneof=read write"`
 }
 
 func (h *GroupHandler) GrantAddon(c *gin.Context) {
@@ -145,7 +146,7 @@ func (h *GroupHandler) GrantAddon(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if err := h.groups.GrantAddonAccess(groupID, req.AddonID); err != nil {
+	if err := h.groups.GrantAddonAccess(groupID, req.AddonID, req.Role); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
 		return
 	}

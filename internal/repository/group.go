@@ -83,9 +83,13 @@ func (r *GroupRepository) ListMembers(groupID uuid.UUID) ([]models.GroupMembersh
 	return members, err
 }
 
-func (r *GroupRepository) GrantAddonAccess(groupID, addonID uuid.UUID) error {
-	access := models.GroupAddonAccess{GroupID: groupID, AddonID: addonID}
-	return r.db.FirstOrCreate(&access, "group_id = ? AND addon_id = ?", groupID, addonID).Error
+// GrantAddonAccess sets the role of a group on an addon, replacing the one it had.
+func (r *GroupRepository) GrantAddonAccess(groupID, addonID uuid.UUID, role models.AddonRole) error {
+	access := models.GroupAddonAccess{GroupID: groupID, AddonID: addonID, Role: role}
+	return r.db.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "group_id"}, {Name: "addon_id"}},
+		DoUpdates: clause.AssignmentColumns([]string{"role"}),
+	}).Create(&access).Error
 }
 
 func (r *GroupRepository) RevokeAddonAccess(groupID, addonID uuid.UUID) error {
@@ -101,9 +105,39 @@ func (r *GroupRepository) ListAddonAccess(groupID uuid.UUID) ([]models.GroupAddo
 
 func (r *GroupRepository) UserCanReadAddon(userID, addonID uuid.UUID) (bool, error) {
 	var count int64
-	err := r.db.Model(&models.GroupAddonAccess{}).
-		Joins("JOIN group_memberships gm ON gm.group_id = group_addon_accesses.group_id").
-		Where("gm.user_id = ? AND group_addon_accesses.addon_id = ?", userID, addonID).
+	err := r.userGrants(userID).
+		Where("group_addon_accesses.addon_id = ?", addonID).
 		Count(&count).Error
 	return count > 0, err
+}
+
+func (r *GroupRepository) UserCanWriteAddon(userID, addonID uuid.UUID) (bool, error) {
+	var count int64
+	err := r.userGrants(userID).
+		Where("group_addon_accesses.addon_id = ? AND group_addon_accesses.role = ?", addonID, models.AddonRoleWrite).
+		Count(&count).Error
+	return count > 0, err
+}
+
+// AddonsUserCanWrite returns which of addonIDs a group lets the user write.
+func (r *GroupRepository) AddonsUserCanWrite(userID uuid.UUID, addonIDs []uuid.UUID) (map[uuid.UUID]bool, error) {
+	writable := make(map[uuid.UUID]bool)
+	if len(addonIDs) == 0 {
+		return writable, nil
+	}
+	var ids []uuid.UUID
+	err := r.userGrants(userID).
+		Where("group_addon_accesses.addon_id IN ? AND group_addon_accesses.role = ?", addonIDs, models.AddonRoleWrite).
+		Distinct().
+		Pluck("group_addon_accesses.addon_id", &ids).Error
+	for _, id := range ids {
+		writable[id] = true
+	}
+	return writable, err
+}
+
+func (r *GroupRepository) userGrants(userID uuid.UUID) *gorm.DB {
+	return r.db.Model(&models.GroupAddonAccess{}).
+		Joins("JOIN group_memberships gm ON gm.group_id = group_addon_accesses.group_id").
+		Where("gm.user_id = ?", userID)
 }

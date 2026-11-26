@@ -66,7 +66,7 @@ func (h *AddonHandler) Get(c *gin.Context) {
 	if addon.Repo != nil {
 		sanitizeOwner(addon.Repo.Owner)
 	}
-	hideFromNonWriters(addon, canWriteAddon(c, addon, h.users))
+	hideFromNonWriters(addon, canWriteAddon(c, addon, h.groups, h.users))
 	annotateVersions(addon.Versions)
 	resolveVersionDepends(h.addons, addon.Versions, currentUserIDPtr(c), isCurrentUserAdmin(c, h.users), h.mode)
 	c.JSON(http.StatusOK, addon)
@@ -110,13 +110,25 @@ func (h *AddonHandler) List(c *gin.Context) {
 		}
 		return
 	}
+	groupWritable := map[uuid.UUID]bool{}
+	if signedIn && !isAdmin {
+		ids := make([]uuid.UUID, len(page.Data))
+		for i := range page.Data {
+			ids[i] = page.Data[i].ID
+		}
+		if groupWritable, err = h.groups.AddonsUserCanWrite(uid, ids); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+			return
+		}
+	}
 	for i := range page.Data {
 		repo := page.Data[i].Repo
 		if repo != nil {
 			sanitizeOwner(repo.Owner)
 		}
-		// Same rule as canWriteAddon, without a user lookup per row.
-		hideFromNonWriters(&page.Data[i], isAdmin || (signedIn && repo != nil && repo.OwnerID == uid))
+		// Same rule as canWriteAddon, with one lookup for the page instead of one per row.
+		owner := signedIn && repo != nil && repo.OwnerID == uid
+		hideFromNonWriters(&page.Data[i], isAdmin || owner || groupWritable[page.Data[i].ID])
 		annotateVersions(page.Data[i].Versions)
 	}
 	c.JSON(http.StatusOK, page)
@@ -258,7 +270,7 @@ func (h *AddonHandler) DeleteVersion(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
 		return
 	}
-	if !canWriteAddon(c, addon, h.users) {
+	if !ownsAddon(c, addon, h.users) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "addon not found"})
 		return
 	}
@@ -301,7 +313,7 @@ func (h *AddonHandler) Delete(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
 		return
 	}
-	if !canWriteAddon(c, addon, h.users) {
+	if !ownsAddon(c, addon, h.users) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "addon not found"})
 		return
 	}
@@ -348,7 +360,7 @@ func (h *AddonHandler) Update(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
 		return
 	}
-	if !canWriteAddon(c, addon, h.users) {
+	if !ownsAddon(c, addon, h.users) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "addon not found"})
 		return
 	}

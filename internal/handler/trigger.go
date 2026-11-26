@@ -14,6 +14,7 @@ import (
 
 type TriggerHandler struct {
 	addons   *repository.AddonRepository
+	groups   *repository.GroupRepository
 	users    *repository.UserRepository
 	triggers *repository.SyncTriggerRepository
 	queue    *worker.Queue
@@ -21,9 +22,10 @@ type TriggerHandler struct {
 	interval time.Duration
 }
 
-func NewTriggerHandler(addons *repository.AddonRepository, users *repository.UserRepository, triggers *repository.SyncTriggerRepository, queue *worker.Queue, interval time.Duration) *TriggerHandler {
+func NewTriggerHandler(addons *repository.AddonRepository, groups *repository.GroupRepository, users *repository.UserRepository, triggers *repository.SyncTriggerRepository, queue *worker.Queue, interval time.Duration) *TriggerHandler {
 	return &TriggerHandler{
 		addons:   addons,
+		groups:   groups,
 		users:    users,
 		triggers: triggers,
 		queue:    queue,
@@ -54,7 +56,7 @@ func (h *TriggerHandler) Sync(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
 		return
 	}
-	if !canWriteAddon(c, addon, h.users) {
+	if !canWriteAddon(c, addon, h.groups, h.users) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "addon not found"})
 		return
 	}

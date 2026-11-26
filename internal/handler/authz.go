@@ -100,7 +100,21 @@ func readsAddon(c *gin.Context, addon *models.Addon, groups *repository.GroupRep
 	return groups.UserCanReadAddon(uid, addon.ID)
 }
 
-func canWriteAddon(c *gin.Context, addon *models.Addon, users *repository.UserRepository) bool {
+// canWriteAddon covers syncing and building an addon, which a group with the
+// write role may do; ownsAddon covers its settings and deletion.
+func canWriteAddon(c *gin.Context, addon *models.Addon, groups *repository.GroupRepository, users *repository.UserRepository) bool {
+	if ownsAddon(c, addon, users) {
+		return true
+	}
+	uid, ok := middleware.CurrentUserID(c)
+	if !ok {
+		return false
+	}
+	can, err := groups.UserCanWriteAddon(uid, addon.ID)
+	return err == nil && can
+}
+
+func ownsAddon(c *gin.Context, addon *models.Addon, users *repository.UserRepository) bool {
 	uid, ok := middleware.CurrentUserID(c)
 	if !ok {
 		return false
