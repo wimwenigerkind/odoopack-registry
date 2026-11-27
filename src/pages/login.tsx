@@ -11,10 +11,11 @@ import {
 } from "@/components/ui"
 import { useMe } from "@/hooks/auth/use-me"
 import { useProviders } from "@/hooks/auth/use-providers"
+import { BACKEND_BASE } from "@/lib/api"
 import { cn } from "@/lib/cn"
 
 function providerLoginHref(name: string, returnTo: string) {
-  return `/auth/${name}/login?return_to=${encodeURIComponent(returnTo)}`
+  return `${BACKEND_BASE}/auth/${name}/login?return_to=${encodeURIComponent(returnTo)}`
 }
 
 export default function LoginPage() {

@@ -38,6 +38,7 @@ import { useAddonReadme } from "@/hooks/addons/use-addon-readme"
 import { useDeleteAddon } from "@/hooks/addons/use-delete-addon"
 import { useDeleteVersion } from "@/hooks/addons/use-delete-version"
 import { useSyncAddon } from "@/hooks/addons/use-sync-addon"
+import { BACKEND_BASE } from "@/lib/api"
 import type { AddonDetail, AddonVersion } from "@/lib/types"
 
 export default function AddonDetailPage() {
@@ -192,7 +193,7 @@ export function AddonVersionsTab() {
                 <TD>
                   {v.status === "ready" ? (
                     <a
-                      href={`/api/v1/addons/${addon.id}/versions/${encodeURIComponent(v.version)}/download`}
+                      href={`${BACKEND_BASE}/api/v1/addons/${addon.id}/versions/${encodeURIComponent(v.version)}/download`}
                       className="inline-flex items-center gap-1 text-primary"
                     >
                       <Download className="size-4" />
