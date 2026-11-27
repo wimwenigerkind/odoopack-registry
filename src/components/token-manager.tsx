@@ -1,7 +1,8 @@
 import { KeyRound, Plus, Trash2 } from "lucide-react"
-import { useId, useState } from "react"
+import { useId, useMemo, useState } from "react"
 import type { FormEvent } from "react"
 import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query"
+import { createColumnHelper } from "@tanstack/react-table"
 import {
   Alert,
   AlertAction,
@@ -12,7 +13,6 @@ import {
   Checkbox,
   ConfirmDialog,
   CopyButton,
-  EmptyRow,
   Field,
   FieldContent,
   FieldDescription,
@@ -26,16 +26,11 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  SkeletonRows,
-  Table,
-  TBody,
-  TD,
-  TH,
-  THead,
-  TR,
 } from "@/components/ui"
+import { DataTable } from "@/components/data-table/data-table"
+import { DataTableColumnHeader } from "@/components/data-table/data-table-column-header"
+import type { Features } from "@/components/data-table/features"
 import { FormError } from "@/components/form-error"
-import { QueryError } from "@/components/query-error"
 import type {
   ApiToken,
   CreateTokenRequest,
@@ -43,6 +38,8 @@ import type {
   TokenScope,
 } from "@/lib/types"
 import { formatDate, formatDateTime } from "@/lib/utils"
+
+const helper = createColumnHelper<Features, ApiToken>()
 
 // TokenManager creates, lists and revokes the tokens of one owner.
 export function TokenManager({
@@ -60,6 +57,87 @@ export function TokenManager({
   const [expiresInDays, setExpiresInDays] = useState("90")
   const [created, setCreated] = useState<CreatedApiToken | null>(null)
   const id = useId()
+
+  const columns = useMemo(
+    () =>
+      helper.columns([
+        helper.accessor("name", {
+          header: ({ column }) => <DataTableColumnHeader column={column} title="Name" />,
+          meta: { className: "font-medium" },
+        }),
+        helper.display({
+          id: "token",
+          header: "Token",
+          cell: ({ row: { original: t } }) => (
+            <code className="rounded-md bg-foreground/5 px-2 py-1 text-xs">
+              {t.prefix}...{t.last_four}
+            </code>
+          ),
+        }),
+        helper.display({
+          id: "scopes",
+          header: "Allows",
+          meta: { className: "text-muted-foreground" },
+          cell: ({ row: { original: t } }) =>
+            t.scopes.length > 0 ? (
+              <div className="flex flex-wrap gap-1">
+                {t.scopes.map((scope) => (
+                  <Badge key={scope} variant="secondary">
+                    {scope}
+                  </Badge>
+                ))}
+              </div>
+            ) : (
+              "nothing"
+            ),
+        }),
+        helper.accessor("created_at", {
+          header: ({ column }) => <DataTableColumnHeader column={column} title="Created" />,
+          sortDescFirst: true,
+          meta: { className: "text-muted-foreground" },
+          cell: ({ getValue }) => formatDate(getValue()),
+        }),
+        helper.accessor("expires_at", {
+          header: ({ column }) => <DataTableColumnHeader column={column} title="Expires" />,
+          sortDescFirst: true,
+          meta: { className: "text-muted-foreground" },
+          cell: ({ getValue }) => <TokenExpiry expiresAt={getValue()} />,
+        }),
+        helper.accessor("last_used_at", {
+          header: ({ column }) => <DataTableColumnHeader column={column} title="Last used" />,
+          sortDescFirst: true,
+          meta: { className: "text-muted-foreground" },
+          cell: ({ getValue }) => {
+            const lastUsed = getValue()
+            return lastUsed ? formatDateTime(lastUsed) : "never"
+          },
+        }),
+        helper.display({
+          id: "actions",
+          header: () => <span className="sr-only">Actions</span>,
+          meta: { className: "text-right" },
+          cell: ({ row: { original: t } }) => (
+            <ConfirmDialog
+              trigger={
+                <Button
+                  loading={deleteToken.isPending && deleteToken.variables === t.id}
+                  variant="destructive-ghost"
+                  size="sm"
+                  aria-label={`Revoke token ${t.name}`}
+                >
+                  <Trash2 className="size-4" />
+                </Button>
+              }
+              title={`Revoke token ${t.name}?`}
+              confirmLabel="Revoke"
+              destructive
+              onConfirm={() => deleteToken.mutate(t.id)}
+            />
+          ),
+        }),
+      ]),
+    [deleteToken],
+  )
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -147,85 +225,17 @@ export function TokenManager({
         </Alert>
       )}
 
-      {error ? (
-        <QueryError error={error} what="tokens" onRetry={refetch} />
-      ) : (
-        <Table>
-          <THead>
-            <TR>
-              <TH>Name</TH>
-              <TH>Token</TH>
-              <TH>Allows</TH>
-              <TH>Created</TH>
-              <TH>Expires</TH>
-              <TH>Last used</TH>
-              <TH>
-                <span className="sr-only">Actions</span>
-              </TH>
-            </TR>
-          </THead>
-          <TBody>
-            {isLoading ? (
-              <SkeletonRows columns={7} />
-            ) : !tokens || tokens.length === 0 ? (
-              <EmptyRow columns={7}>No tokens yet.</EmptyRow>
-            ) : (
-              tokens.map((t) => (
-                <TR key={t.id}>
-                  <TD className="font-medium">{t.name}</TD>
-                  <TD>
-                    <code className="rounded-md bg-foreground/5 px-2 py-1 text-xs">
-                      {t.prefix}...{t.last_four}
-                    </code>
-                  </TD>
-                  <TD className="text-muted-foreground">
-                    {t.scopes.length > 0 ? (
-                      <div className="flex flex-wrap gap-1">
-                        {t.scopes.map((scope) => (
-                          <Badge key={scope} variant="secondary">
-                            {scope}
-                          </Badge>
-                        ))}
-                      </div>
-                    ) : (
-                      "nothing"
-                    )}
-                  </TD>
-                  <TD className="text-muted-foreground">
-                    {formatDate(t.created_at)}
-                  </TD>
-                  <TD className="text-muted-foreground">
-                    <TokenExpiry expiresAt={t.expires_at} />
-                  </TD>
-                  <TD className="text-muted-foreground">
-                    {t.last_used_at
-                      ? formatDateTime(t.last_used_at)
-                      : "never"}
-                  </TD>
-                  <TD className="text-right">
-                    <ConfirmDialog
-                      trigger={
-                        <Button
-                          loading={deleteToken.isPending && deleteToken.variables === t.id}
-                          variant="destructive-ghost"
-                          size="sm"
-                          aria-label={`Revoke token ${t.name}`}
-                        >
-                          <Trash2 className="size-4" />
-                        </Button>
-                      }
-                      title={`Revoke token ${t.name}?`}
-                      confirmLabel="Revoke"
-                      destructive
-                      onConfirm={() => deleteToken.mutate(t.id)}
-                    />
-                  </TD>
-                </TR>
-              ))
-            )}
-          </TBody>
-        </Table>
-      )}
+      <DataTable
+        columns={columns}
+        data={tokens}
+        getRowId={(t) => t.id}
+        isLoading={isLoading}
+        error={error}
+        what="tokens"
+        onRetry={refetch}
+        empty="No tokens yet."
+        searchPlaceholder="Search tokens"
+      />
     </div>
   )
 }

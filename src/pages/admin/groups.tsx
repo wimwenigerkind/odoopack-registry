@@ -1,35 +1,77 @@
 import { Plus, Trash2 } from "lucide-react"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import type { FormEvent } from "react"
 import { Link } from "react-router"
-import {
-  Button,
-  ConfirmDialog,
-  EmptyRow,
-  Input,
-  SkeletonRows,
-  Table,
-  TBody,
-  TD,
-  TH,
-  THead,
-  TR,
-} from "@/components/ui"
+import { createColumnHelper } from "@tanstack/react-table"
+import { Button, ConfirmDialog, Input } from "@/components/ui"
+import { DataTable } from "@/components/data-table/data-table"
+import { DataTableColumnHeader } from "@/components/data-table/data-table-column-header"
+import type { Features } from "@/components/data-table/features"
 import { FormError } from "@/components/form-error"
 import { PageHeader } from "@/components/page-header"
-import { QueryError } from "@/components/query-error"
 import {
   useCreateGroup,
   useDeleteGroup,
   useGroups,
 } from "@/hooks/admin/use-groups"
+import type { Group } from "@/lib/types"
 import { formatDate } from "@/lib/utils"
+
+const helper = createColumnHelper<Features, Group>()
 
 export default function AdminGroupsPage() {
   const { data: groups, isLoading, error, refetch } = useGroups()
   const createGroup = useCreateGroup()
   const deleteGroup = useDeleteGroup()
   const [name, setName] = useState("")
+
+  const columns = useMemo(
+    () =>
+      helper.columns([
+        helper.accessor("name", {
+          header: ({ column }) => <DataTableColumnHeader column={column} title="Name" />,
+          meta: { className: "font-medium" },
+          cell: ({ row: { original: g } }) => (
+            <Link
+              to={`/admin/groups/${g.id}`}
+              className="hover:text-primary"
+            >
+              {g.name}
+            </Link>
+          ),
+        }),
+        helper.accessor("created_at", {
+          header: ({ column }) => <DataTableColumnHeader column={column} title="Created" />,
+          sortDescFirst: true,
+          meta: { className: "text-muted-foreground" },
+          cell: ({ getValue }) => formatDate(getValue()),
+        }),
+        helper.display({
+          id: "actions",
+          header: () => <span className="sr-only">Actions</span>,
+          meta: { className: "text-right" },
+          cell: ({ row: { original: g } }) => (
+            <ConfirmDialog
+              trigger={
+                <Button
+                  loading={deleteGroup.isPending && deleteGroup.variables === g.id}
+                  variant="destructive-ghost"
+                  size="sm"
+                  aria-label={`Delete group ${g.name}`}
+                >
+                  <Trash2 className="size-4" />
+                </Button>
+              }
+              title={`Delete group ${g.name}?`}
+              confirmLabel="Delete"
+              destructive
+              onConfirm={() => deleteGroup.mutate(g.id)}
+            />
+          ),
+        }),
+      ]),
+    [deleteGroup],
+  )
 
   const handleCreate = (e: FormEvent) => {
     e.preventDefault()
@@ -59,62 +101,17 @@ export default function AdminGroupsPage() {
         </Button>
       </form>
       <FormError error={createGroup.error} />
-      {error ? (
-        <QueryError error={error} what="groups" onRetry={refetch} />
-      ) : (
-        <Table>
-          <THead>
-            <TR>
-              <TH>Name</TH>
-              <TH>Created</TH>
-              <TH>
-                <span className="sr-only">Actions</span>
-              </TH>
-            </TR>
-          </THead>
-          <TBody>
-            {isLoading ? (
-              <SkeletonRows columns={3} />
-            ) : (groups ?? []).length === 0 ? (
-              <EmptyRow columns={3}>No groups yet.</EmptyRow>
-            ) : (
-              (groups ?? []).map((g) => (
-                <TR key={g.id}>
-                  <TD className="font-medium">
-                    <Link
-                      to={`/admin/groups/${g.id}`}
-                      className="hover:text-primary"
-                    >
-                      {g.name}
-                    </Link>
-                  </TD>
-                  <TD className="text-muted-foreground">
-                    {formatDate(g.created_at)}
-                  </TD>
-                  <TD className="text-right">
-                    <ConfirmDialog
-                      trigger={
-                        <Button
-                          loading={deleteGroup.isPending && deleteGroup.variables === g.id}
-                          variant="destructive-ghost"
-                          size="sm"
-                          aria-label={`Delete group ${g.name}`}
-                        >
-                          <Trash2 className="size-4" />
-                        </Button>
-                      }
-                      title={`Delete group ${g.name}?`}
-                      confirmLabel="Delete"
-                      destructive
-                      onConfirm={() => deleteGroup.mutate(g.id)}
-                    />
-                  </TD>
-                </TR>
-              ))
-            )}
-          </TBody>
-        </Table>
-      )}
+      <DataTable
+        columns={columns}
+        data={groups}
+        getRowId={(g) => g.id}
+        isLoading={isLoading}
+        error={error}
+        what="groups"
+        onRetry={refetch}
+        empty="No groups yet."
+        searchPlaceholder="Search groups"
+      />
     </div>
   )
 }

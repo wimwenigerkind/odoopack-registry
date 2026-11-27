@@ -1,29 +1,26 @@
 import { useMemo, useState } from "react"
 import type { FormEvent } from "react"
 import { useParams } from "react-router"
+import { createColumnHelper } from "@tanstack/react-table"
 import {
   Button,
   ConfirmDialog,
-  EmptyRow,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  SkeletonRows,
-  Table,
-  TBody,
-  TD,
-  TH,
-  THead,
-  TR,
 } from "@/components/ui"
-import { QueryError } from "@/components/query-error"
+import { DataTable } from "@/components/data-table/data-table"
+import { DataTableColumnHeader } from "@/components/data-table/data-table-column-header"
+import type { Features } from "@/components/data-table/features"
 import { Section } from "@/components/section"
 import { useAddGroupMember, useGroupMembers, useRemoveGroupMember } from "@/hooks/admin/use-group-members"
 import { useUsers } from "@/hooks/admin/use-users"
-import type { User } from "@/lib/types"
+import type { GroupMembership, User } from "@/lib/types"
 import { formatDate } from "@/lib/utils"
+
+const helper = createColumnHelper<Features, GroupMembership>()
 
 export function GroupMembersTab() {
   const { id = "" } = useParams()
@@ -44,6 +41,67 @@ export function GroupMembersTab() {
       label: u.username ? `${u.email} (${u.username})` : u.email,
       value: u.id,
     }))
+
+  const columns = useMemo(
+    () =>
+      helper.columns([
+        helper.accessor((m) => usersByID.get(m.user_id)?.email ?? m.user_id, {
+          id: "user",
+          header: ({ column }) => <DataTableColumnHeader column={column} title="User" />,
+          meta: { className: "font-medium" },
+          cell: ({ row: { original: m } }) => {
+            const u = usersByID.get(m.user_id)
+            return u ? (
+              <>
+                {u.email}
+                {u.username && (
+                  <span className="text-muted-foreground">
+                    {" "}
+                    ({u.username})
+                  </span>
+                )}
+              </>
+            ) : (
+              <code className="text-xs">{m.user_id}</code>
+            )
+          },
+        }),
+        helper.accessor("created_at", {
+          header: ({ column }) => <DataTableColumnHeader column={column} title="Joined" />,
+          sortDescFirst: true,
+          meta: { className: "text-muted-foreground" },
+          cell: ({ getValue }) => formatDate(getValue()),
+        }),
+        helper.display({
+          id: "actions",
+          header: () => <span className="sr-only">Actions</span>,
+          meta: { className: "text-right" },
+          cell: ({ row: { original: m } }) => {
+            const name = usersByID.get(m.user_id)?.email ?? m.user_id
+            return (
+              <ConfirmDialog
+                trigger={
+                  <Button
+                    loading={removeMember.isPending && removeMember.variables === m.user_id}
+                    variant="destructive-ghost"
+                    size="sm"
+                    aria-label={`Remove ${name}`}
+                  >
+                    Remove
+                  </Button>
+                }
+                title={`Remove ${name} from this group?`}
+                description="They lose the addon access of this group."
+                confirmLabel="Remove"
+                destructive
+                onConfirm={() => removeMember.mutate(m.user_id)}
+              />
+            )
+          },
+        }),
+      ]),
+    [usersByID, removeMember],
+  )
 
   const handleAddMember = (e: FormEvent) => {
     e.preventDefault()
@@ -84,74 +142,17 @@ export function GroupMembersTab() {
           Add
         </Button>
       </form>
-      {error ? (
-        <QueryError error={error} what="members" onRetry={refetch} />
-      ) : (
-        <Table>
-          <THead>
-            <TR>
-              <TH>User</TH>
-              <TH>Joined</TH>
-              <TH>
-                <span className="sr-only">Actions</span>
-              </TH>
-            </TR>
-          </THead>
-          <TBody>
-            {isLoading ? (
-              <SkeletonRows columns={3} />
-            ) : (members ?? []).length === 0 ? (
-              <EmptyRow columns={3}>No members yet.</EmptyRow>
-            ) : (
-              (members ?? []).map((m) => {
-                const u = usersByID.get(m.user_id)
-                const name = u?.email ?? m.user_id
-                return (
-                  <TR key={m.user_id}>
-                    <TD className="font-medium">
-                      {u ? (
-                        <>
-                          {u.email}
-                          {u.username && (
-                            <span className="text-muted-foreground">
-                              {" "}
-                              ({u.username})
-                            </span>
-                          )}
-                        </>
-                      ) : (
-                        <code className="text-xs">{m.user_id}</code>
-                      )}
-                    </TD>
-                    <TD className="text-muted-foreground">
-                      {formatDate(m.created_at)}
-                    </TD>
-                    <TD className="text-right">
-                      <ConfirmDialog
-                        trigger={
-                          <Button
-                            loading={removeMember.isPending && removeMember.variables === m.user_id}
-                            variant="destructive-ghost"
-                            size="sm"
-                            aria-label={`Remove ${name}`}
-                          >
-                            Remove
-                          </Button>
-                        }
-                        title={`Remove ${name} from this group?`}
-                        description="They lose the addon access of this group."
-                        confirmLabel="Remove"
-                        destructive
-                        onConfirm={() => removeMember.mutate(m.user_id)}
-                      />
-                    </TD>
-                  </TR>
-                )
-              })
-            )}
-          </TBody>
-        </Table>
-      )}
+      <DataTable
+        columns={columns}
+        data={members}
+        getRowId={(m) => m.user_id}
+        isLoading={isLoading}
+        error={error}
+        what="members"
+        onRetry={refetch}
+        empty="No members yet."
+        searchPlaceholder="Search members"
+      />
     </Section>
   )
 }

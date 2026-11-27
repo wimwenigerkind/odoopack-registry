@@ -2,6 +2,10 @@ import { Plus, Trash2 } from "lucide-react"
 import { useState } from "react"
 import type { FormEvent } from "react"
 import { Link, useNavigate, useParams } from "react-router"
+import { createColumnHelper } from "@tanstack/react-table"
+import { DataTable } from "@/components/data-table/data-table"
+import { DataTableColumnHeader } from "@/components/data-table/data-table-column-header"
+import type { Features } from "@/components/data-table/features"
 import { PageHeader } from "@/components/page-header"
 import { Section } from "@/components/section"
 import { FormSection } from "@/components/form-section"
@@ -11,7 +15,6 @@ import {
   Button,
   buttonVariants,
   ConfirmDialog,
-  EmptyRow,
   Field,
   FieldLabel,
   Input,
@@ -22,22 +25,48 @@ import {
   SelectValue,
   Separator,
   Skeleton,
-  Table,
-  TBody,
-  TD,
-  TH,
-  THead,
-  TR,
 } from "@/components/ui"
 import { FormError } from "@/components/form-error"
 import { useIntegrations } from "@/hooks/integrations/use-integrations"
 import { useDeleteRepo } from "@/hooks/repos/use-delete-repo"
 import { useRepo } from "@/hooks/repos/use-repo"
 import { useUpdateRepo } from "@/hooks/repos/use-update-repo"
-import type { Repo } from "@/lib/types"
+import type { Addon, Repo } from "@/lib/types"
 import { integrationLabel } from "@/lib/utils"
 import { VisibilityBadge } from "@/components/visibility-badge"
 import { QueryError } from "@/components/query-error"
+
+const helper = createColumnHelper<Features, Addon>()
+
+const addonColumns = helper.columns([
+  helper.accessor("name", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Name" />,
+    meta: { className: "font-medium" },
+    cell: ({ row: { original: a } }) => (
+      <Link to={`/addons/${a.id}`} className="hover:text-primary">
+        {a.name}
+      </Link>
+    ),
+  }),
+  helper.display({
+    id: "subpath",
+    header: "Subpath",
+    meta: { className: "text-muted-foreground" },
+    cell: ({ row: { original: a } }) =>
+      a.subpath ? <code>{a.subpath}</code> : "(repository root)",
+  }),
+  helper.display({
+    id: "visibility",
+    header: "Visibility",
+    cell: ({ row: { original: a } }) => <VisibilityBadge visibility={a.visibility} />,
+  }),
+  helper.display({
+    id: "versions",
+    header: "Versions",
+    meta: { className: "text-muted-foreground" },
+    cell: ({ row: { original: a } }) => a.versions?.length ?? 0,
+  }),
+])
 
 export default function RepoDetailPage() {
   const { id = "" } = useParams()
@@ -98,42 +127,12 @@ export default function RepoDetailPage() {
           )
         }
       >
-        <Table>
-          <THead>
-            <TR>
-              <TH>Name</TH>
-              <TH>Subpath</TH>
-              <TH>Visibility</TH>
-              <TH>Versions</TH>
-            </TR>
-          </THead>
-          <TBody>
-            {addons.length === 0 ? (
-              <EmptyRow columns={4}>No addons are registered from this repository yet.</EmptyRow>
-            ) : (
-              addons.map((a) => (
-                <TR key={a.id}>
-                  <TD className="font-medium">
-                    <Link to={`/addons/${a.id}`} className="hover:text-primary">
-                      {a.name}
-                    </Link>
-                  </TD>
-                  <TD className="text-muted-foreground">
-                    {a.subpath ? (
-                      <code>{a.subpath}</code>
-                    ) : (
-                      "(repository root)"
-                    )}
-                  </TD>
-                  <TD>
-                    <VisibilityBadge visibility={a.visibility} />
-                  </TD>
-                  <TD className="text-muted-foreground">{a.versions?.length ?? 0}</TD>
-                </TR>
-              ))
-            )}
-          </TBody>
-        </Table>
+        <DataTable
+          columns={addonColumns}
+          data={addons}
+          getRowId={(a) => a.id}
+          empty="No addons are registered from this repository yet."
+        />
       </Section>
 
       {repo.can_manage && (

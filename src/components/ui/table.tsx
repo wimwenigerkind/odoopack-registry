@@ -1,82 +1,113 @@
-import type {
-  HTMLAttributes,
-  ReactNode,
-  TdHTMLAttributes,
-  ThHTMLAttributes,
-} from "react"
-import { cn } from "@/lib/utils"
-import { Skeleton } from "./skeleton"
+import * as React from "react"
+import { cn } from "cn"
 
-export function Table({ className, ...props }: HTMLAttributes<HTMLTableElement>) {
+function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-border">
-      <table className={cn("w-full text-sm", className)} {...props} />
+    <div
+      data-slot="table-container"
+      className="relative w-full overflow-x-auto rounded-lg border"
+    >
+      <table
+        data-slot="table"
+        className={cn("w-full caption-bottom text-sm", className)}
+        {...props}
+      />
     </div>
   )
 }
 
-export function THead({
-  className,
-  ...props
-}: HTMLAttributes<HTMLTableSectionElement>) {
+function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
   return (
     <thead
-      className={cn("border-b border-border bg-foreground/[0.03] text-muted-foreground", className)}
+      data-slot="table-header"
+      className={cn("[&_tr]:border-b", className)}
       {...props}
     />
   )
 }
 
-export function TBody({
-  className,
-  ...props
-}: HTMLAttributes<HTMLTableSectionElement>) {
+function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
   return (
-    <tbody className={cn("divide-y divide-border", className)} {...props} />
+    <tbody
+      data-slot="table-body"
+      className={cn("[&_tr:last-child]:border-0", className)}
+      {...props}
+    />
   )
 }
 
-export function TR({ className, ...props }: HTMLAttributes<HTMLTableRowElement>) {
-  return <tr className={cn(className)} {...props} />
+function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
+  return (
+    <tfoot
+      data-slot="table-footer"
+      className={cn(
+        "border-t bg-muted/50 font-medium [&>tr]:last:border-b-0",
+        className
+      )}
+      {...props}
+    />
+  )
 }
 
-export function TH({
-  className,
-  ...props
-}: ThHTMLAttributes<HTMLTableCellElement>) {
+function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
+  return (
+    <tr
+      data-slot="table-row"
+      className={cn(
+        "border-b transition-colors hover:bg-muted/50 has-aria-expanded:bg-muted/50 data-[state=selected]:bg-muted",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+function TableHead({ className, ...props }: React.ComponentProps<"th">) {
   return (
     <th
-      className={cn("px-4 py-2.5 text-left font-medium", className)}
+      data-slot="table-head"
+      className={cn(
+        "h-10 px-2 text-left align-middle font-medium whitespace-nowrap text-foreground [&:has([role=checkbox])]:pr-0",
+        className
+      )}
       {...props}
     />
   )
 }
 
-export function TD({
+function TableCell({ className, ...props }: React.ComponentProps<"td">) {
+  return (
+    <td
+      data-slot="table-cell"
+      className={cn(
+        "p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+function TableCaption({
   className,
   ...props
-}: TdHTMLAttributes<HTMLTableCellElement>) {
-  return <td className={cn("px-4 py-2.5 align-middle", className)} {...props} />
-}
-
-export function SkeletonRows({ columns, rows = 5 }: { columns: number; rows?: number }) {
-  return Array.from({ length: rows }, (_, i) => (
-    <TR key={i}>
-      {Array.from({ length: columns }, (_, j) => (
-        <TD key={j}>
-          <Skeleton className="h-4 w-full max-w-32" />
-        </TD>
-      ))}
-    </TR>
-  ))
-}
-
-export function EmptyRow({ columns, children }: { columns: number; children: ReactNode }) {
+}: React.ComponentProps<"caption">) {
   return (
-    <TR>
-      <TD colSpan={columns} className="py-16 text-center text-muted-foreground">
-        {children}
-      </TD>
-    </TR>
+    <caption
+      data-slot="table-caption"
+      className={cn("mt-4 text-sm text-muted-foreground", className)}
+      {...props}
+    />
   )
+}
+
+export {
+  Table,
+  TableHeader,
+  TableBody,
+  TableFooter,
+  TableHead,
+  TableRow,
+  TableCell,
+  TableCaption,
 }

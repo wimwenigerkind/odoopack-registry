@@ -1,19 +1,49 @@
 import { Link } from "react-router"
-import {
-  buttonVariants,
-  EmptyRow,
-  SkeletonRows,
-  Table,
-  TBody,
-  TD,
-  TH,
-  THead,
-  TR,
-} from "@/components/ui"
-import { QueryError } from "@/components/query-error"
+import { createColumnHelper } from "@tanstack/react-table"
+import { buttonVariants } from "@/components/ui"
+import { DataTable } from "@/components/data-table/data-table"
+import { DataTableColumnHeader } from "@/components/data-table/data-table-column-header"
+import type { Features } from "@/components/data-table/features"
 import { Section } from "@/components/section"
 import { useMyRepos } from "@/hooks/repos/use-my-repos"
+import type { Repo } from "@/lib/types"
 import { formatDate, integrationLabel } from "@/lib/utils"
+
+const helper = createColumnHelper<Features, Repo>()
+
+const columns = helper.columns([
+  helper.accessor("git_url", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Git URL" />,
+    meta: { className: "font-medium" },
+    cell: ({ row: { original: r } }) => (
+      <Link
+        to={`/repos/${r.id}`}
+        className="break-all hover:text-primary"
+      >
+        <code>{r.git_url}</code>
+      </Link>
+    ),
+  }),
+  helper.accessor("default_branch", {
+    header: "Default branch",
+    enableSorting: false,
+    meta: { className: "text-muted-foreground" },
+    cell: ({ getValue }) => <code>{getValue()}</code>,
+  }),
+  helper.display({
+    id: "integration",
+    header: "Integration",
+    meta: { className: "text-muted-foreground" },
+    cell: ({ row: { original: r } }) =>
+      r.integration ? integrationLabel(r.integration) : "-",
+  }),
+  helper.accessor("created_at", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Registered" />,
+    sortDescFirst: true,
+    meta: { className: "text-muted-foreground" },
+    cell: ({ getValue }) => formatDate(getValue()),
+  }),
+])
 
 export function ProfileReposTab() {
   const { data: repos, isLoading, error, refetch } = useMyRepos()
@@ -30,51 +60,17 @@ export function ProfileReposTab() {
         </Link>
       }
     >
-      {error ? (
-        <QueryError error={error} what="repositories" onRetry={refetch} />
-      ) : (
-        <Table>
-          <THead>
-            <TR>
-              <TH>Git URL</TH>
-              <TH>Default branch</TH>
-              <TH>Integration</TH>
-              <TH>Registered</TH>
-            </TR>
-          </THead>
-          <TBody>
-            {isLoading ? (
-              <SkeletonRows columns={4} />
-            ) : !repos || repos.length === 0 ? (
-              <EmptyRow columns={4}>You don't own any repositories yet.</EmptyRow>
-            ) : (
-              repos.map((r) => (
-                <TR key={r.id}>
-                  <TD className="font-medium">
-                    <Link
-                      to={`/repos/${r.id}`}
-                      className="break-all hover:text-primary"
-                    >
-                      <code>{r.git_url}</code>
-                    </Link>
-                  </TD>
-                  <TD className="text-muted-foreground">
-                    <code>{r.default_branch}</code>
-                  </TD>
-                  <TD className="text-muted-foreground">
-                    {r.integration
-                      ? integrationLabel(r.integration)
-                      : "-"}
-                  </TD>
-                  <TD className="text-muted-foreground">
-                    {formatDate(r.created_at)}
-                  </TD>
-                </TR>
-              ))
-            )}
-          </TBody>
-        </Table>
-      )}
+      <DataTable
+        columns={columns}
+        data={repos}
+        getRowId={(r) => r.id}
+        isLoading={isLoading}
+        error={error}
+        what="repositories"
+        onRetry={refetch}
+        empty="You don't own any repositories yet."
+        searchPlaceholder="Search repositories"
+      />
     </Section>
   )
 }

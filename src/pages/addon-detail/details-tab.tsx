@@ -1,24 +1,53 @@
 import { Trash2 } from "lucide-react"
 import { Link, useNavigate, useOutletContext } from "react-router"
+import { createColumnHelper } from "@tanstack/react-table"
 import {
   Badge,
   Button,
   ConfirmDialog,
   Separator,
-  Table,
-  TBody,
-  TD,
-  TH,
-  THead,
-  TR,
 } from "@/components/ui"
+import { DataTable } from "@/components/data-table/data-table"
+import { DataTableColumnHeader } from "@/components/data-table/data-table-column-header"
+import type { Features } from "@/components/data-table/features"
 import { Detail } from "@/components/meta"
 import { DangerZone } from "@/components/danger-zone"
 import { Section } from "@/components/section"
 import { useDeleteAddon } from "@/hooks/addons/use-delete-addon"
-import type { AddonDetail, AddonVersion } from "@/lib/types"
+import type { AddonDetail, AddonVersion, ResolvedDep } from "@/lib/types"
 import { latestVersion } from "@/lib/versions"
 import { integrationLabel } from "@/lib/utils"
+
+const helper = createColumnHelper<Features, ResolvedDep>()
+
+const requiresColumns = helper.columns([
+  helper.accessor("module", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Module" />,
+    cell: ({ row: { original: dep } }) =>
+      dep.addon_id ? (
+        <Link
+          to={`/addons/${dep.addon_id}`}
+          className="font-mono text-primary"
+        >
+          {dep.module}
+        </Link>
+      ) : (
+        <code className="font-mono text-muted-foreground">{dep.module}</code>
+      ),
+  }),
+  helper.display({
+    id: "access",
+    header: "Access",
+    cell: ({ row: { original: dep } }) =>
+      dep.access === "external" ? (
+        <Badge variant="secondary">external</Badge>
+      ) : dep.access === "forbidden" ? (
+        <Badge variant="warning">private</Badge>
+      ) : (
+        <span className="text-muted-foreground">-</span>
+      ),
+  }),
+])
 
 export function AddonDetailsTab() {
   const addon = useOutletContext<AddonDetail>()
@@ -127,41 +156,12 @@ function RequiresSection({ versions }: { versions: AddonVersion[] }) {
         title={`Requires (${deps.length})`}
         description={target?.version && `Dependencies of ${target.version}.`}
       >
-        <Table>
-          <THead>
-            <TR>
-              <TH>Module</TH>
-              <TH>Access</TH>
-            </TR>
-          </THead>
-          <TBody>
-            {deps.map((dep) => (
-              <TR key={dep.module}>
-                <TD>
-                  {dep.addon_id ? (
-                    <Link
-                      to={`/addons/${dep.addon_id}`}
-                      className="font-mono text-primary"
-                    >
-                      {dep.module}
-                    </Link>
-                  ) : (
-                    <code className="font-mono text-muted-foreground">{dep.module}</code>
-                  )}
-                </TD>
-                <TD>
-                  {dep.access === "external" ? (
-                    <Badge variant="secondary">external</Badge>
-                  ) : dep.access === "forbidden" ? (
-                    <Badge variant="warning">private</Badge>
-                  ) : (
-                    <span className="text-muted-foreground">-</span>
-                  )}
-                </TD>
-              </TR>
-            ))}
-          </TBody>
-        </Table>
+        <DataTable
+          columns={requiresColumns}
+          data={deps}
+          getRowId={(dep) => dep.module}
+          empty="No dependencies."
+        />
       </Section>
     </>
   )
