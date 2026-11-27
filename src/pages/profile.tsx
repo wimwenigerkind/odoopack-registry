@@ -49,7 +49,7 @@ export default function ProfilePage() {
             </Badge>
           </div>
         </div>
-        <TabNav className="border-t border-border px-4" tabs={tabs} />
+        <TabNav label="Profile" className="border-t border-border px-4" tabs={tabs} />
       </Card>
 
       <Outlet />

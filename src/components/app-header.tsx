@@ -1,4 +1,4 @@
-import { LogOut, Search, User, Users } from "lucide-react"
+import { LogOut, Search, Shield, User } from "lucide-react"
 import { useState } from "react"
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router"
 import { Avatar } from "@/components/avatar"
@@ -24,6 +24,7 @@ function SearchBar() {
   const [value, setValue] = useState(params.get("q") ?? "")
   return (
     <form
+      role="search"
       className="relative w-full max-w-md"
       onSubmit={(e) => {
         e.preventDefault()
@@ -32,6 +33,8 @@ function SearchBar() {
     >
       <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
+        type="search"
+        aria-label="Search addons"
         value={value}
         onChange={(e) => setValue(e.target.value)}
         placeholder="Search addons…"
@@ -67,7 +70,7 @@ function UserMenu() {
         {user.is_admin && (
           <DropdownMenuItem asChild>
             <Link to="/admin/users">
-              <Users className="size-4" /> Users and groups
+              <Shield className="size-4" /> Administration
             </Link>
           </DropdownMenuItem>
         )}

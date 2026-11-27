@@ -1,9 +1,11 @@
 import type {
   HTMLAttributes,
+  ReactNode,
   TdHTMLAttributes,
   ThHTMLAttributes,
 } from "react"
 import { cn } from "@/lib/utils"
+import { Skeleton } from "./skeleton"
 
 export function Table({ className, ...props }: HTMLAttributes<HTMLTableElement>) {
   return (
@@ -55,4 +57,26 @@ export function TD({
   ...props
 }: TdHTMLAttributes<HTMLTableCellElement>) {
   return <td className={cn("px-4 py-2.5 align-middle", className)} {...props} />
+}
+
+export function SkeletonRows({ columns, rows = 5 }: { columns: number; rows?: number }) {
+  return Array.from({ length: rows }, (_, i) => (
+    <TR key={i}>
+      {Array.from({ length: columns }, (_, j) => (
+        <TD key={j}>
+          <Skeleton className="h-4 w-full max-w-32" />
+        </TD>
+      ))}
+    </TR>
+  ))
+}
+
+export function EmptyRow({ columns, children }: { columns: number; children: ReactNode }) {
+  return (
+    <TR>
+      <TD colSpan={columns} className="py-16 text-center text-muted-foreground">
+        {children}
+      </TD>
+    </TR>
+  )
 }

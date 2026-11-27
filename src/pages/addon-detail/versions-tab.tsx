@@ -1,10 +1,10 @@
-import { Download, Package, Trash2 } from "lucide-react"
+import { Download, Trash2 } from "lucide-react"
 import { useOutletContext } from "react-router"
 import {
   Badge,
   Button,
   ConfirmDialog,
-  EmptyState,
+  EmptyRow,
   StatusBadge,
   Table,
   TBody,
@@ -13,6 +13,7 @@ import {
   THead,
   TR,
 } from "@/components/ui"
+import { Section } from "@/components/section"
 import { useDeleteVersion } from "@/hooks/addons/use-delete-version"
 import { BACKEND_BASE } from "@/lib/api"
 import type { AddonDetail } from "@/lib/types"
@@ -23,28 +24,35 @@ export function AddonVersionsTab() {
   const deleteVersion = useDeleteVersion(addon.id)
   const versions = addon.versions ?? []
   return (
-    <section className="flex flex-col gap-3">
-      {versions.length === 0 ? (
-        <EmptyState
-          icon={Package}
-          title="No versions yet"
-          description="Sync the addon to discover tags and branches."
-        />
-      ) : (
-        <Table>
-          <THead>
-            <TR>
-              <TH>Version</TH>
-              <TH>Ref</TH>
-              <TH>Status</TH>
-              <TH>Size</TH>
-              <TH>Built</TH>
-              <TH></TH>
-              {addon.can_manage && <TH></TH>}
-            </TR>
-          </THead>
-          <TBody>
-            {versions.map((v) => (
+    <Section
+      title="Versions"
+      description="One version per tag or branch the last sync found."
+    >
+      <Table>
+        <THead>
+          <TR>
+            <TH>Version</TH>
+            <TH>Ref</TH>
+            <TH>Status</TH>
+            <TH>Size</TH>
+            <TH>Built</TH>
+            <TH>
+              <span className="sr-only">Download</span>
+            </TH>
+            {addon.can_manage && (
+              <TH>
+                <span className="sr-only">Actions</span>
+              </TH>
+            )}
+          </TR>
+        </THead>
+        <TBody>
+          {versions.length === 0 ? (
+            <EmptyRow columns={addon.can_manage ? 7 : 6}>
+              No versions yet. Sync the addon to discover tags and branches.
+            </EmptyRow>
+          ) : (
+            versions.map((v) => (
               <TR key={v.id}>
                 <TD className="font-medium">
                   <span className="inline-flex items-center gap-2">
@@ -100,11 +108,11 @@ export function AddonVersionsTab() {
                   </TD>
                 )}
               </TR>
-            ))}
-          </TBody>
-        </Table>
-      )}
-    </section>
+            ))
+          )}
+        </TBody>
+      </Table>
+    </Section>
   )
 }
 

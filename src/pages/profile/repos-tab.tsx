@@ -1,13 +1,8 @@
-import { FolderGit2 } from "lucide-react"
 import { Link } from "react-router"
 import {
   buttonVariants,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  EmptyState,
-  Spinner,
+  EmptyRow,
+  SkeletonRows,
   Table,
   TBody,
   TD,
@@ -15,51 +10,45 @@ import {
   THead,
   TR,
 } from "@/components/ui"
+import { QueryError } from "@/components/query-error"
+import { Section } from "@/components/section"
 import { useMyRepos } from "@/hooks/repos/use-my-repos"
 import { formatDate, integrationLabel } from "@/lib/utils"
 
 export function ProfileReposTab() {
-  const { data: repos, isLoading, isError } = useMyRepos()
+  const { data: repos, isLoading, error, refetch } = useMyRepos()
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <FolderGit2 className="size-4 text-muted-foreground" />
-          My repositories
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        {isLoading ? (
-          <div className="flex justify-center py-4">
-            <Spinner />
-          </div>
-        ) : isError ? (
-          <p className="text-sm text-destructive">Could not load repos.</p>
-        ) : !repos || repos.length === 0 ? (
-          <EmptyState
-            title="No repositories"
-            description="You don't own any repos yet. Register an addon to create one."
-            action={
-              <Link
-                to="/addons/new"
-                className={buttonVariants({ size: "sm" })}
-              >
-                Register an addon
-              </Link>
-            }
-          />
-        ) : (
-          <Table>
-            <THead>
-              <TR>
-                <TH>Git URL</TH>
-                <TH>Default branch</TH>
-                <TH>Integration</TH>
-                <TH>Registered</TH>
-              </TR>
-            </THead>
-            <TBody>
-              {repos.map((r) => (
+    <Section
+      title="My repositories"
+      description="A repository is registered with its first addon."
+      actions={
+        <Link
+          to="/addons/new"
+          className={buttonVariants({ variant: "outline", size: "sm" })}
+        >
+          Register an addon
+        </Link>
+      }
+    >
+      {error ? (
+        <QueryError error={error} what="repositories" onRetry={refetch} />
+      ) : (
+        <Table>
+          <THead>
+            <TR>
+              <TH>Git URL</TH>
+              <TH>Default branch</TH>
+              <TH>Integration</TH>
+              <TH>Registered</TH>
+            </TR>
+          </THead>
+          <TBody>
+            {isLoading ? (
+              <SkeletonRows columns={4} />
+            ) : !repos || repos.length === 0 ? (
+              <EmptyRow columns={4}>You don't own any repositories yet.</EmptyRow>
+            ) : (
+              repos.map((r) => (
                 <TR key={r.id}>
                   <TD className="font-medium">
                     <Link
@@ -81,11 +70,11 @@ export function ProfileReposTab() {
                     {formatDate(r.created_at)}
                   </TD>
                 </TR>
-              ))}
-            </TBody>
-          </Table>
-        )}
-      </CardContent>
-    </Card>
+              ))
+            )}
+          </TBody>
+        </Table>
+      )}
+    </Section>
   )
 }

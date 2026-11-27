@@ -90,6 +90,7 @@ export default function AddonDetailPage() {
       <InstallSnippet name={addon.name} />
 
       <TabNav
+        label="Addon"
         className="border-b border-border"
         tabs={[
           { label: "Readme", to: base, icon: FileText },

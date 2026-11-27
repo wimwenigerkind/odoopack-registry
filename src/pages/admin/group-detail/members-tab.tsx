@@ -3,12 +3,10 @@ import type { FormEvent } from "react"
 import { useParams } from "react-router"
 import {
   Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  PageSpinner,
+  ConfirmDialog,
+  EmptyRow,
   Select,
+  SkeletonRows,
   Table,
   TBody,
   TD,
@@ -17,6 +15,7 @@ import {
   TR,
 } from "@/components/ui"
 import { QueryError } from "@/components/query-error"
+import { Section } from "@/components/section"
 import { useAddGroupMember, useGroupMembers, useRemoveGroupMember } from "@/hooks/admin/use-group-members"
 import { useUsers } from "@/hooks/admin/use-users"
 import type { User } from "@/lib/types"
@@ -47,51 +46,54 @@ export function GroupMembersTab() {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Members</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <form onSubmit={handleAddMember} className="flex gap-2">
-          <Select
-            value={memberToAdd}
-            onChange={(e) => setMemberToAdd(e.target.value)}
-            className="flex-1"
-          >
-            <option value="">Select a user</option>
-            {availableUsers.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.email} {u.username ? `(${u.username})` : ""}
-              </option>
-            ))}
-          </Select>
-          <Button
-            type="submit"
-            disabled={!memberToAdd}
-            loading={addMember.isPending}
-          >
-            Add
-          </Button>
-        </form>
-
-        {isLoading ? (
-          <PageSpinner />
-        ) : error ? (
-          <QueryError error={error} what="members" onRetry={refetch} />
-        ) : (members ?? []).length === 0 ? (
-          <p className="text-sm text-muted-foreground">No members.</p>
-        ) : (
-          <Table>
-            <THead>
-              <TR>
-                <TH>User</TH>
-                <TH>Joined</TH>
-                <TH></TH>
-              </TR>
-            </THead>
-            <TBody>
-              {(members ?? []).map((m) => {
+    <Section
+      title="Members"
+      description="Members may do what the addon access of this group allows."
+    >
+      <form onSubmit={handleAddMember} className="flex gap-2">
+        <Select
+          aria-label="User"
+          value={memberToAdd}
+          onChange={(e) => setMemberToAdd(e.target.value)}
+          className="flex-1"
+        >
+          <option value="">Select a user</option>
+          {availableUsers.map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.email} {u.username ? `(${u.username})` : ""}
+            </option>
+          ))}
+        </Select>
+        <Button
+          type="submit"
+          disabled={!memberToAdd}
+          loading={addMember.isPending}
+        >
+          Add
+        </Button>
+      </form>
+      {error ? (
+        <QueryError error={error} what="members" onRetry={refetch} />
+      ) : (
+        <Table>
+          <THead>
+            <TR>
+              <TH>User</TH>
+              <TH>Joined</TH>
+              <TH>
+                <span className="sr-only">Actions</span>
+              </TH>
+            </TR>
+          </THead>
+          <TBody>
+            {isLoading ? (
+              <SkeletonRows columns={3} />
+            ) : (members ?? []).length === 0 ? (
+              <EmptyRow columns={3}>No members yet.</EmptyRow>
+            ) : (
+              (members ?? []).map((m) => {
                 const u = usersByID.get(m.user_id)
+                const name = u?.email ?? m.user_id
                 return (
                   <TR key={m.user_id}>
                     <TD className="font-medium">
@@ -113,22 +115,31 @@ export function GroupMembersTab() {
                       {formatDate(m.created_at)}
                     </TD>
                     <TD className="text-right">
-                      <Button
-                        variant="destructive-ghost"
-                        size="sm"
-                        disabled={removeMember.isPending}
-                        onClick={() => removeMember.mutate(m.user_id)}
-                      >
-                        Remove
-                      </Button>
+                      <ConfirmDialog
+                        trigger={
+                          <Button
+                            variant="destructive-ghost"
+                            size="sm"
+                            aria-label={`Remove ${name}`}
+                          >
+                            Remove
+                          </Button>
+                        }
+                        title={`Remove ${name} from this group?`}
+                        description="They lose the addon access of this group."
+                        confirmLabel="Remove"
+                        destructive
+                        loading={removeMember.isPending}
+                        onConfirm={() => removeMember.mutate(m.user_id)}
+                      />
                     </TD>
                   </TR>
                 )
-              })}
-            </TBody>
-          </Table>
-        )}
-      </CardContent>
-    </Card>
+              })
+            )}
+          </TBody>
+        </Table>
+      )}
+    </Section>
   )
 }

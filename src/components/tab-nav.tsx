@@ -11,9 +11,17 @@ export type Tab = {
 
 // TabNav gives each tab a URL of its own, so that a tab can be linked and
 // the back button returns to it.
-export function TabNav({ tabs, className }: { tabs: Tab[]; className?: string }) {
+export function TabNav({
+  label,
+  tabs,
+  className,
+}: {
+  label: string
+  tabs: Tab[]
+  className?: string
+}) {
   return (
-    <nav className={cn("flex gap-1 overflow-x-auto", className)}>
+    <nav aria-label={label} className={cn("flex gap-1 overflow-x-auto", className)}>
       {tabs.map((t) => (
         <NavLink
           key={t.to}

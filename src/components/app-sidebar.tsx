@@ -70,12 +70,7 @@ export function AppSidebar() {
     groups.push({
       label: "Administration",
       items: [
-        {
-          title: "Users",
-          to: "/admin/users",
-          icon: Users,
-          match: startsWith("/admin/users"),
-        },
+        { title: "Users", to: "/admin/users", icon: Users },
         {
           title: "Groups",
           to: "/admin/groups",

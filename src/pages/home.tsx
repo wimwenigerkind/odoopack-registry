@@ -67,6 +67,7 @@ export default function HomePage() {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Select
+          aria-label="Odoo series"
           value={series}
           onChange={(e) => setParam("series", e.target.value)}
           className="h-9 w-auto"

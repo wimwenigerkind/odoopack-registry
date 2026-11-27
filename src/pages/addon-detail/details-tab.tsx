@@ -1,8 +1,20 @@
-import { Boxes, Trash2 } from "lucide-react"
+import { Trash2 } from "lucide-react"
 import { Link, useNavigate, useOutletContext } from "react-router"
-import { Badge, Button, Card, ConfirmDialog } from "@/components/ui"
+import {
+  Badge,
+  Button,
+  ConfirmDialog,
+  Separator,
+  Table,
+  TBody,
+  TD,
+  TH,
+  THead,
+  TR,
+} from "@/components/ui"
 import { Detail } from "@/components/meta"
 import { DangerZone } from "@/components/danger-zone"
+import { Section } from "@/components/section"
 import { useDeleteAddon } from "@/hooks/addons/use-delete-addon"
 import type { AddonDetail, AddonVersion } from "@/lib/types"
 import { latestVersion } from "@/lib/versions"
@@ -17,7 +29,7 @@ export function AddonDetailsTab() {
   const latest = latestVersion(versions)
   return (
     <div className="flex flex-col gap-6">
-      <Card className="p-5">
+      <Section title="Details">
         <dl className="grid grid-cols-1 gap-x-8 gap-y-4 text-sm sm:grid-cols-2">
           <Detail label="Repository">
             {addon.repo ? (
@@ -70,31 +82,35 @@ export function AddonDetailsTab() {
             </Detail>
           )}
         </dl>
-      </Card>
+      </Section>
       <RequiresSection versions={versions} />
       {addon.can_manage && (
-        <DangerZone
-          description="Removes the addon, all its versions, and built zipballs. The underlying repo stays."
-        >
-          <ConfirmDialog
-            trigger={
-              <Button variant="destructive" loading={deleteAddon.isPending}>
-                <Trash2 className="size-4" />
-                Delete addon
-              </Button>
-            }
-            title={`Delete addon ${addon.name}?`}
-            description="This cannot be undone."
-            confirmLabel="Delete addon"
-            destructive
-            loading={deleteAddon.isPending}
-            onConfirm={() =>
-              deleteAddon.mutate(addon.id, {
-                onSuccess: () => navigate("/"),
-              })
-            }
-          />
-        </DangerZone>
+        <>
+          <Separator />
+          <DangerZone
+            title="Delete this addon"
+            description="Removes the addon, all its versions, and built zipballs. The underlying repo stays."
+          >
+            <ConfirmDialog
+              trigger={
+                <Button variant="destructive-outline" size="sm" loading={deleteAddon.isPending}>
+                  <Trash2 className="size-4" />
+                  Delete addon
+                </Button>
+              }
+              title={`Delete addon ${addon.name}?`}
+              description="This cannot be undone."
+              confirmLabel="Delete addon"
+              destructive
+              loading={deleteAddon.isPending}
+              onConfirm={() =>
+                deleteAddon.mutate(addon.id, {
+                  onSuccess: () => navigate("/"),
+                })
+              }
+            />
+          </DangerZone>
+        </>
       )}
     </div>
   )
@@ -109,42 +125,48 @@ function RequiresSection({ versions }: { versions: AddonVersion[] }) {
   if (deps.length === 0) return null
 
   return (
-    <Card>
-      <div className="flex items-center gap-2 border-b border-border p-4 font-medium">
-        <Boxes className="size-4 text-muted-foreground" />
-        Requires
-        <span className="font-normal text-muted-foreground">({deps.length})</span>
-        {target?.version && (
-          <span className="ml-auto text-xs font-normal text-muted-foreground">
-            for {target.version}
-          </span>
-        )}
-      </div>
-      <ul className="divide-y divide-border">
-        {deps.map((dep) => (
-          <li
-            key={dep.module}
-            className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm"
-          >
-            {dep.addon_id ? (
-              <Link
-                to={`/addons/${dep.addon_id}`}
-                className="font-mono text-primary"
-              >
-                {dep.module}
-              </Link>
-            ) : (
-              <code className="font-mono text-muted-foreground">{dep.module}</code>
-            )}
-            {dep.access === "external" && (
-              <Badge variant="neutral">external</Badge>
-            )}
-            {dep.access === "forbidden" && (
-              <Badge variant="warning">private</Badge>
-            )}
-          </li>
-        ))}
-      </ul>
-    </Card>
+    <>
+      <Separator />
+      <Section
+        title={`Requires (${deps.length})`}
+        description={target?.version && `Dependencies of ${target.version}.`}
+      >
+        <Table>
+          <THead>
+            <TR>
+              <TH>Module</TH>
+              <TH>Access</TH>
+            </TR>
+          </THead>
+          <TBody>
+            {deps.map((dep) => (
+              <TR key={dep.module}>
+                <TD>
+                  {dep.addon_id ? (
+                    <Link
+                      to={`/addons/${dep.addon_id}`}
+                      className="font-mono text-primary"
+                    >
+                      {dep.module}
+                    </Link>
+                  ) : (
+                    <code className="font-mono text-muted-foreground">{dep.module}</code>
+                  )}
+                </TD>
+                <TD>
+                  {dep.access === "external" ? (
+                    <Badge variant="neutral">external</Badge>
+                  ) : dep.access === "forbidden" ? (
+                    <Badge variant="warning">private</Badge>
+                  ) : (
+                    <span className="text-muted-foreground">-</span>
+                  )}
+                </TD>
+              </TR>
+            ))}
+          </TBody>
+        </Table>
+      </Section>
+    </>
   )
 }

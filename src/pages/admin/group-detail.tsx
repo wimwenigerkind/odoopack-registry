@@ -25,11 +25,12 @@ export default function AdminGroupDetailPage() {
         title={group.name}
         breadcrumbs={[
           { label: "Administration" },
-          { label: "Users and groups", to: "/admin/groups" },
+          { label: "Groups", to: "/admin/groups" },
           { label: group.name },
         ]}
       />
       <TabNav
+        label="Group"
         className="-mt-2 border-b border-border"
         tabs={[
           { label: "Members", to: base, count: members?.length, icon: Users },

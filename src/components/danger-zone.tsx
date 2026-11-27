@@ -1,18 +1,21 @@
 import type { ReactNode } from "react"
-import { Card } from "@/components/ui"
 
 export function DangerZone({
+  title,
   description,
   children,
 }: {
-  description: string
+  title: string
+  description: ReactNode
   children: ReactNode
 }) {
   return (
-    <Card className="border-destructive/30 p-5">
-      <h2 className="text-base font-semibold text-destructive">Danger zone</h2>
-      <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-      <div className="mt-4">{children}</div>
-    </Card>
+    <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-destructive/40 p-4">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-sm font-semibold">{title}</h2>
+        <p className="text-sm text-muted-foreground">{description}</p>
+      </div>
+      {children}
+    </div>
   )
 }

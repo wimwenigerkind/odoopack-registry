@@ -237,6 +237,7 @@ function DeleteRepo({
 
   return (
     <DangerZone
+      title="Delete this repo"
       description={
         blocked
           ? `Delete the ${addonCount} addon${addonCount === 1 ? "" : "s"} first to remove this repo.`
@@ -245,7 +246,7 @@ function DeleteRepo({
     >
       <ConfirmDialog
         trigger={
-          <Button variant="destructive" disabled={blocked} loading={del.isPending}>
+          <Button variant="destructive-outline" size="sm" disabled={blocked} loading={del.isPending}>
             <Trash2 className="size-4" />
             Delete repo
           </Button>

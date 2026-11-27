@@ -1,28 +1,25 @@
-import { Link2 } from "lucide-react"
 import {
   Button,
   buttonVariants,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
   ConfirmDialog,
+  EmptyRow,
+  Table,
+  TBody,
+  TD,
+  TH,
+  THead,
+  TR,
 } from "@/components/ui"
+import { Section } from "@/components/section"
 import { useMe } from "@/hooks/auth/use-me"
 import { useProviders } from "@/hooks/auth/use-providers"
 import { useUnlinkIdentity } from "@/hooks/auth/use-unlink-identity"
 import { BACKEND_BASE } from "@/lib/api"
 import { cn, formatDate } from "@/lib/utils"
 
-type Identity = { id: string; provider: string; created_at: string }
-
 export function ProfileAccountsTab() {
   const { data: user } = useMe()
-  return <AccountsCard identities={user?.identities ?? []} />
-}
-
-function AccountsCard({ identities }: { identities: Identity[] }) {
+  const identities = user?.identities ?? []
   const unlink = useUnlinkIdentity()
   const { data: providersData } = useProviders()
   const providers = providersData?.providers ?? []
@@ -30,69 +27,65 @@ function AccountsCard({ identities }: { identities: Identity[] }) {
     `${BACKEND_BASE}/auth/${provider}/link?return_to=${encodeURIComponent("/profile/accounts")}`
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Link2 className="size-4 text-muted-foreground" />
-          Connected accounts
-        </CardTitle>
-        <CardDescription>
-          Sign-in providers linked to your account.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {identities.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No connected accounts.</p>
-        ) : (
-          <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border">
-            {identities.map((i) => (
-              <li
-                key={i.id}
-                className="flex items-center justify-between gap-2 px-4 py-2.5 text-sm"
-              >
-                <span className="flex items-center gap-2">
-                  <span className="font-medium capitalize">{i.provider}</span>
-                  <span className="text-xs text-muted-foreground">
-                    linked {formatDate(i.created_at)}
-                  </span>
-                </span>
-                <ConfirmDialog
-                  trigger={
-                    <Button
-                      variant="destructive-ghost"
-                      size="sm"
-                    >
-                      Unlink
-                    </Button>
-                  }
-                  title={`Unlink ${i.provider}?`}
-                  confirmLabel="Unlink"
-                  destructive
-                  loading={unlink.isPending}
-                  onConfirm={() => unlink.mutate(i.id)}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
-        {providers.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
-            <span className="text-sm text-muted-foreground">Link another:</span>
-            {providers.map((p) => (
-              <a
-                key={p.name}
-                href={linkHref(p.name)}
-                className={cn(
-                  buttonVariants({ variant: "secondary", size: "sm" }),
-                  "capitalize",
-                )}
-              >
-                {p.name}
-              </a>
-            ))}
-          </div>
-        )}
-      </CardContent>
-    </Card>
+    <Section
+      title="Connected accounts"
+      description="Sign-in providers linked to your account."
+      actions={providers.map((p) => (
+        <a
+          key={p.name}
+          href={linkHref(p.name)}
+          className={cn(
+            buttonVariants({ variant: "outline", size: "sm" }),
+            "capitalize",
+          )}
+        >
+          Link {p.name}
+        </a>
+      ))}
+    >
+      <Table>
+        <THead>
+          <TR>
+            <TH>Provider</TH>
+            <TH>Linked</TH>
+            <TH>
+              <span className="sr-only">Actions</span>
+            </TH>
+          </TR>
+        </THead>
+        <TBody>
+          {identities.length === 0 ? (
+            <EmptyRow columns={3}>No connected accounts.</EmptyRow>
+          ) : (
+            identities.map((i) => (
+              <TR key={i.id}>
+                <TD className="font-medium capitalize">{i.provider}</TD>
+                <TD className="text-muted-foreground">
+                  {formatDate(i.created_at)}
+                </TD>
+                <TD className="text-right">
+                  <ConfirmDialog
+                    trigger={
+                      <Button
+                        variant="destructive-ghost"
+                        size="sm"
+                        aria-label={`Unlink ${i.provider}`}
+                      >
+                        Unlink
+                      </Button>
+                    }
+                    title={`Unlink ${i.provider}?`}
+                    confirmLabel="Unlink"
+                    destructive
+                    loading={unlink.isPending}
+                    onConfirm={() => unlink.mutate(i.id)}
+                  />
+                </TD>
+              </TR>
+            ))
+          )}
+        </TBody>
+      </Table>
+    </Section>
   )
 }
