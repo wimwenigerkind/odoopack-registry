@@ -1,0 +1,91 @@
+//go:build integration
+
+package router
+
+import (
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/wimwenigerkind/odoopack-registry/internal/auth"
+	"github.com/wimwenigerkind/odoopack-registry/internal/config"
+	"github.com/wimwenigerkind/odoopack-registry/internal/database"
+	"github.com/wimwenigerkind/odoopack-registry/internal/models"
+	"github.com/wimwenigerkind/odoopack-registry/internal/storage"
+	"github.com/wimwenigerkind/odoopack-registry/internal/testdb"
+	"gorm.io/gorm"
+)
+
+const testBaseURL = "https://registry.acme.example"
+
+// env is the engine production serves, on a migrated schema of its own.
+type env struct {
+	t        *testing.T
+	db       *gorm.DB
+	sessions auth.SessionStore
+	engine   *gin.Engine
+}
+
+func newEnv(t *testing.T, mode string) *env {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	db := testdb.Open(t, database.Connect)
+	if err := database.Migrate(db, nil); err != nil {
+		t.Fatal(err)
+	}
+	store, err := storage.NewLocalStorage(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions, states := auth.NewMemorySessionStore(), auth.NewMemoryStateStore()
+	t.Cleanup(sessions.Stop)
+	t.Cleanup(states.Stop)
+	engine, err := New(Deps{
+		DB:       db,
+		Storage:  store,
+		Auth:     auth.NewRegistry(nil),
+		States:   states,
+		Sessions: sessions,
+		Limits:   config.Limits{SyncInterval: time.Minute},
+		Mode:     mode,
+		BaseURL:  testBaseURL,
+		Log:      slog.New(slog.DiscardHandler),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &env{t: t, db: db, sessions: sessions, engine: engine}
+}
+
+// login creates a user and returns the cookie of a session for them.
+func (e *env) login(name string, admin bool) (*models.User, *http.Cookie) {
+	e.t.Helper()
+	u := &models.User{Username: name, Email: name + "@acme.example", IsAdmin: admin}
+	if err := e.db.Create(u).Error; err != nil {
+		e.t.Fatal(err)
+	}
+	sess, err := e.sessions.Create(u.ID, time.Hour, "test", "127.0.0.1")
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return u, &http.Cookie{Name: auth.SessionCookieName, Value: sess.ID}
+}
+
+// do sends a request as the browser of cookie would, or anonymously for nil.
+func (e *env) do(method, path, body string, cookie *http.Cookie) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("Origin", testBaseURL)
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if cookie != nil {
+		req.AddCookie(cookie)
+	}
+	w := httptest.NewRecorder()
+	e.engine.ServeHTTP(w, req)
+	return w
+}

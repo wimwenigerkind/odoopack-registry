@@ -1,0 +1,172 @@
+package router
+
+import (
+	"context"
+	"log/slog"
+	"time"
+
+	"github.com/gin-contrib/cors"
+	"github.com/gin-gonic/gin"
+	"github.com/wimwenigerkind/odoopack-registry/internal/apitoken"
+	"github.com/wimwenigerkind/odoopack-registry/internal/auth"
+	"github.com/wimwenigerkind/odoopack-registry/internal/config"
+	"github.com/wimwenigerkind/odoopack-registry/internal/crypto"
+	"github.com/wimwenigerkind/odoopack-registry/internal/git"
+	"github.com/wimwenigerkind/odoopack-registry/internal/handler"
+	"github.com/wimwenigerkind/odoopack-registry/internal/middleware"
+	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
+	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
+	"github.com/wimwenigerkind/odoopack-registry/internal/storage"
+	"github.com/wimwenigerkind/odoopack-registry/internal/worker"
+	"gorm.io/gorm"
+)
+
+// Deps is what the routes take from the outside; repositories and handlers
+// are built here from the database.
+type Deps struct {
+	DB           *gorm.DB
+	Cipher       *crypto.Cipher
+	Storage      storage.Storage
+	Auth         *auth.Registry
+	States       auth.StateStore
+	Sessions     auth.SessionStore
+	Limits       config.Limits
+	Mode         string
+	BaseURL      string
+	Origins      []string
+	CookieSecure bool
+	Log          *slog.Logger
+}
+
+// New is the engine that production serves and endpoint tests call.
+func New(d Deps) (*gin.Engine, error) {
+	addonRepo := repository.NewAddonRepository(d.DB)
+	repoRepo := repository.NewRepoRepository(d.DB)
+	versionRepo := repository.NewAddonVersionRepository(d.DB)
+	userRepo := repository.NewUserRepository(d.DB)
+	groupRepo := repository.NewGroupRepository(d.DB)
+	tokenRepo := repository.NewApiTokenRepository(d.DB)
+	syncTriggerRepo := repository.NewSyncTriggerRepository(d.DB)
+	integrationRepo := repository.NewIntegrationRepository(d.DB, d.Cipher)
+	queue := worker.NewQueue(d.DB)
+
+	addons := handler.NewAddonHandler(addonRepo, repoRepo, versionRepo, groupRepo, userRepo, integrationRepo, d.Storage, d.Mode)
+	repos := handler.NewRepoHandler(repoRepo, addonRepo, groupRepo, userRepo, integrationRepo, d.Mode)
+	downloads := handler.NewDownloadHandler(addonRepo, versionRepo, groupRepo, userRepo, d.Storage, d.Mode)
+	triggers := handler.NewTriggerHandler(addonRepo, groupRepo, userRepo, syncTriggerRepo, queue, d.Limits.SyncInterval)
+	registry := handler.NewRegistryHandler(addonRepo, groupRepo, userRepo, integrationRepo, d.Auth, d.Storage, d.Mode, d.BaseURL, git.SizeLimits{Clone: d.Limits.CloneMaxSize, Zip: d.Limits.ZipMaxSize})
+	authH := handler.NewAuthHandler(d.Auth, d.States, d.Sessions, userRepo, groupRepo, integrationRepo, d.CookieSecure)
+	groups := handler.NewGroupHandler(groupRepo, userRepo, addonRepo)
+	users := handler.NewUserHandler(userRepo, groupRepo)
+	tokens := handler.NewTokenHandler(tokenRepo)
+	integrations := handler.NewIntegrationHandler(d.Auth, d.States, integrationRepo, d.CookieSecure)
+	webhooks := handler.NewWebhookHandler(addonRepo, queue)
+
+	problem.UseJSONFieldNames()
+	r := gin.New()
+	r.HandleMethodNotAllowed = true
+	r.NoRoute(problem.NoRoute)
+	r.NoMethod(problem.NoMethod)
+	r.Use(middleware.RequestID(), middleware.RequestLogger(d.Log), problem.Recovery(d.Log))
+	if len(d.Origins) > 0 {
+		r.Use(cors.New(cors.Config{
+			AllowOrigins:     d.Origins,
+			AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
+			AllowHeaders:     []string{"Authorization", "Content-Type"},
+			AllowCredentials: true,
+			MaxAge:           12 * time.Hour,
+		}))
+	}
+	if err := r.SetTrustedProxies(nil); err != nil {
+		return nil, err
+	}
+
+	requireAuth := middleware.RequireAuth(d.Sessions)
+	requireAdmin := middleware.RequireAdmin(d.Sessions, userRepo)
+	optionalAuth := middleware.OptionalAuth(d.Sessions)
+	registryAuth := middleware.RegistryAuth(tokenRepo, d.Mode, d.BaseURL)
+	webhookAuth := middleware.RequireToken(tokenRepo, d.BaseURL, apitoken.ScopeAddonsSync)
+	sameOrigin := middleware.SameOrigin(append([]string{d.BaseURL}, d.Origins...))
+
+	api := r.Group("/api/v1", sameOrigin, problem.LegacyHandler(d.Log))
+	{
+		api.GET("/me", requireAuth, authH.Me)
+		api.GET("/addons", optionalAuth, addons.List)
+		api.GET("/series", optionalAuth, addons.ListSeries)
+		api.POST("/addons", requireAuth, addons.Register)
+		api.GET("/addons/:id", optionalAuth, addons.Get)
+		api.PUT("/addons/:id", requireAuth, addons.Update)
+		api.DELETE("/addons/:id", requireAuth, addons.Delete)
+		api.GET("/addons/:id/versions/:version/download", optionalAuth, downloads.Zipball)
+		api.GET("/addons/:id/versions/:version/readme", optionalAuth, addons.Readme)
+		api.DELETE("/addons/:id/versions/:version", requireAuth, addons.DeleteVersion)
+		api.POST("/addons/:id/sync", requireAuth, triggers.Sync)
+
+		api.GET("/repos/:id", optionalAuth, repos.Get)
+		api.PUT("/repos/:id", requireAuth, repos.Update)
+		api.DELETE("/repos/:id", requireAuth, repos.Delete)
+		api.GET("/me/repos", requireAuth, repos.ListMine)
+
+		api.POST("/me/tokens", requireAuth, tokens.Create)
+		api.GET("/me/tokens", requireAuth, tokens.List)
+		api.DELETE("/me/tokens/:id", requireAuth, tokens.Delete)
+
+		api.GET("/me/integrations", requireAuth, integrations.List)
+		api.DELETE("/me/integrations/:id", requireAuth, integrations.Delete)
+		api.DELETE("/me/identities/:id", requireAuth, authH.UnlinkIdentity)
+	}
+
+	if d.Mode == "private" {
+		api.GET("/users", requireAdmin, users.List)
+		api.PATCH("/users/:id", requireAdmin, users.Update)
+
+		api.POST("/groups", requireAdmin, groups.Create)
+		api.GET("/groups", requireAdmin, groups.List)
+		api.GET("/groups/:id", requireAdmin, groups.Get)
+		api.DELETE("/groups/:id", requireAdmin, groups.Delete)
+		api.POST("/groups/:id/members", requireAdmin, groups.AddMember)
+		api.DELETE("/groups/:id/members/:user_id", requireAdmin, groups.RemoveMember)
+		api.GET("/groups/:id/members", requireAdmin, groups.ListMembers)
+		api.POST("/groups/:id/addons", requireAdmin, groups.GrantAddon)
+		api.DELETE("/groups/:id/addons/:addon_id", requireAdmin, groups.RevokeAddon)
+		api.GET("/groups/:id/addons", requireAdmin, groups.ListAddons)
+	}
+
+	reg := r.Group("/registry/v1", problem.Handler(d.Log))
+	{
+		reg.GET("/addons/*name", registryAuth, registry.Get)
+		reg.GET("/zipball/:addon_id/:reference", registryAuth, registry.Zipball)
+	}
+
+	r.GET("/auth/providers", authH.ListProviders)
+	a := r.Group("/auth/:provider", problem.Handler(d.Log))
+	{
+		a.GET("/login", authH.Login)
+		a.GET("/link", requireAuth, authH.Link)
+		a.GET("/callback", authH.Callback)
+	}
+	r.POST("/auth/logout", sameOrigin, requireAuth, authH.Logout)
+
+	r.GET("/integrations/providers", requireAuth, integrations.ListProviders)
+	r.GET("/integrations/:provider/connect", problem.Handler(d.Log), requireAuth, integrations.Connect)
+
+	r.POST("/webhooks/forgejo", problem.Handler(d.Log), webhookAuth, webhooks.Forgejo)
+
+	registerHealth(r, func(ctx context.Context) error {
+		sqlDB, err := d.DB.DB()
+		if err != nil {
+			return err
+		}
+		return sqlDB.PingContext(ctx)
+	})
+	return r, nil
+}
+
+// registerHealth leaves Redis out of readiness on purpose: it only holds
+// sessions and login states, and a Redis outage must not take every pod out
+// of the service and stop CLI installs, which need the database and storage.
+func registerHealth(r *gin.Engine, pingDB func(context.Context) error) {
+	h := handler.NewHealthHandler(handler.HealthCheck{Name: "database", Fn: pingDB})
+	r.GET("/healthz", h.Live)
+	r.GET("/readyz", h.Ready)
+}
