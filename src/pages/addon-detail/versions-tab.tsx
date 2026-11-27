@@ -16,6 +16,7 @@ import {
 import { useDeleteVersion } from "@/hooks/addons/use-delete-version"
 import { BACKEND_BASE } from "@/lib/api"
 import type { AddonDetail } from "@/lib/types"
+import { formatDate } from "@/lib/utils"
 
 export function AddonVersionsTab() {
   const addon = useOutletContext<AddonDetail>()
@@ -61,7 +62,7 @@ export function AddonVersionsTab() {
                 <TD className="text-muted-foreground">{formatSize(v.size_bytes)}</TD>
                 <TD className="text-muted-foreground">
                   {v.built_at
-                    ? new Date(v.built_at).toLocaleDateString()
+                    ? formatDate(v.built_at)
                     : "-"}
                 </TD>
                 <TD>

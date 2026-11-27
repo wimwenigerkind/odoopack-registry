@@ -7,6 +7,7 @@ export function useRegisterAddon() {
   const qc = useQueryClient()
 
   return useMutation<Addon, Error, RegisterAddonRequest>({
+    meta: { inlineError: true },
     mutationFn: (req) =>
       api<Addon>("/api/v1/addons", {
         method: "POST",

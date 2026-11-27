@@ -3,11 +3,12 @@ import { Outlet } from "react-router"
 import { Avatar } from "@/components/avatar"
 import { TabNav } from "@/components/tab-nav"
 import type { Tab } from "@/components/tab-nav"
-import { Badge, Card, Spinner } from "@/components/ui"
+import { Badge, Card, PageSpinner } from "@/components/ui"
 import { useMe } from "@/hooks/auth/use-me"
 import { useIntegrations } from "@/hooks/integrations/use-integrations"
 import { useMyRepos } from "@/hooks/repos/use-my-repos"
 import { useTokens } from "@/hooks/tokens/use-tokens"
+import { formatDate } from "@/lib/utils"
 
 export default function ProfilePage() {
   const { data: user, isLoading, isError } = useMe()
@@ -16,11 +17,7 @@ export default function ProfilePage() {
   const { data: integrations } = useIntegrations()
 
   if (isLoading)
-    return (
-      <div className="flex justify-center py-16">
-        <Spinner className="size-6" />
-      </div>
-    )
+    return <PageSpinner />
   if (isError) return <p className="text-destructive">Could not load profile.</p>
   if (!user) return <p>You must be logged in.</p>
 
@@ -48,7 +45,7 @@ export default function ProfilePage() {
           <div className="flex flex-wrap items-center gap-2 pb-1">
             {user.is_admin && <Badge variant="accent">admin</Badge>}
             <Badge variant="neutral">
-              Since {new Date(user.created_at).toLocaleDateString()}
+              Since {formatDate(user.created_at)}
             </Badge>
           </div>
         </div>

@@ -2,20 +2,22 @@ import { Boxes, FileText, Info, Pencil, RefreshCw } from "lucide-react"
 import { Link, Outlet, useParams } from "react-router"
 import { Avatar } from "@/components/avatar"
 import { PageHeader } from "@/components/page-header"
+import { MetaCell } from "@/components/meta"
 import { TabNav } from "@/components/tab-nav"
-import { Badge, Button, buttonVariants, Card, CopyButton, Skeleton } from "@/components/ui"
+import { Button, buttonVariants, Card, CopyButton, Skeleton } from "@/components/ui"
 import { useAddon } from "@/hooks/addons/use-addon"
 import { useSyncAddon } from "@/hooks/addons/use-sync-addon"
 import { latestVersion } from "@/lib/versions"
+import { VisibilityBadge } from "@/components/visibility-badge"
+import { QueryError } from "@/components/query-error"
 
 export default function AddonDetailPage() {
   const { id = "" } = useParams()
-  const { data: addon, isLoading, isError } = useAddon(id)
+  const { data: addon, isLoading, error, refetch } = useAddon(id)
   const sync = useSyncAddon(id)
 
   if (isLoading) return <DetailSkeleton />
-  if (isError) return <p className="text-destructive">Could not load addon.</p>
-  if (!addon) return <p>Addon not found.</p>
+  if (!addon) return <QueryError error={error} what="addon" onRetry={refetch} />
 
   const base = `/addons/${addon.id}`
   const versions = addon.versions ?? []
@@ -39,11 +41,7 @@ export default function AddonDetailPage() {
         title={
           <span className="flex items-center gap-3">
             {addon.name}
-            <Badge
-              variant={addon.visibility === "public" ? "neutral" : "warning"}
-            >
-              {addon.visibility}
-            </Badge>
+            <VisibilityBadge visibility={addon.visibility} />
           </span>
         }
         description={latest?.summary || undefined}
@@ -100,19 +98,6 @@ export default function AddonDetailPage() {
         ]}
       />
       <Outlet context={addon} />
-    </div>
-  )
-}
-
-function MetaCell({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-0 flex-1 p-4">
-      <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-        {label}
-      </div>
-      <div className="mt-1 truncate font-medium" title={value}>
-        {value}
-      </div>
     </div>
   )
 }

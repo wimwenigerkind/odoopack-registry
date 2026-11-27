@@ -7,6 +7,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  PageSpinner,
   Select,
   Table,
   TBody,
@@ -15,14 +16,15 @@ import {
   THead,
   TR,
 } from "@/components/ui"
+import { QueryError } from "@/components/query-error"
 import { useAddGroupMember, useGroupMembers, useRemoveGroupMember } from "@/hooks/admin/use-group-members"
 import { useUsers } from "@/hooks/admin/use-users"
 import type { User } from "@/lib/types"
-import { dangerGhost } from "@/pages/admin/group-detail"
+import { formatDate } from "@/lib/utils"
 
 export function GroupMembersTab() {
   const { id = "" } = useParams()
-  const { data: members } = useGroupMembers(id)
+  const { data: members, isLoading, error, refetch } = useGroupMembers(id)
   const { data: users } = useUsers()
   const addMember = useAddGroupMember(id)
   const removeMember = useRemoveGroupMember(id)
@@ -72,7 +74,11 @@ export function GroupMembersTab() {
           </Button>
         </form>
 
-        {(members ?? []).length === 0 ? (
+        {isLoading ? (
+          <PageSpinner />
+        ) : error ? (
+          <QueryError error={error} what="members" onRetry={refetch} />
+        ) : (members ?? []).length === 0 ? (
           <p className="text-sm text-muted-foreground">No members.</p>
         ) : (
           <Table>
@@ -104,13 +110,12 @@ export function GroupMembersTab() {
                       )}
                     </TD>
                     <TD className="text-muted-foreground">
-                      {new Date(m.created_at).toLocaleDateString()}
+                      {formatDate(m.created_at)}
                     </TD>
                     <TD className="text-right">
                       <Button
-                        variant="ghost"
+                        variant="destructive-ghost"
                         size="sm"
-                        className={dangerGhost}
                         disabled={removeMember.isPending}
                         onClick={() => removeMember.mutate(m.user_id)}
                       >

@@ -68,3 +68,13 @@ export function Field({
     </div>
   )
 }
+
+// FormError shows the error of a form's mutation in place of the toast.
+export function FormError({ error, className }: { error: Error | null; className?: string }) {
+  if (!error) return null
+  return (
+    <p role="alert" className={cn("text-sm text-destructive", className)}>
+      {error.message}
+    </p>
+  )
+}

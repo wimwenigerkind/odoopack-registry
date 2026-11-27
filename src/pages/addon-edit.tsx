@@ -3,31 +3,30 @@ import { useState } from "react"
 import type { FormEvent } from "react"
 import { Link, useNavigate, useParams } from "react-router"
 import { PageHeader } from "@/components/page-header"
+import { Detail } from "@/components/meta"
 import {
   Button,
   buttonVariants,
   Card,
   Field,
+  FormError,
   Input,
   Select,
-  Spinner,
+  PageSpinner,
 } from "@/components/ui"
+import { QueryError } from "@/components/query-error"
 import { useAddon } from "@/hooks/addons/use-addon"
 import { useUpdateAddon } from "@/hooks/addons/use-update-addon"
 import type { Addon, Visibility } from "@/lib/types"
+import { integrationLabel } from "@/lib/utils"
 
 export default function AddonEditPage() {
   const { id = "" } = useParams()
-  const { data: addon, isLoading, isError } = useAddon(id)
+  const { data: addon, isLoading, error, refetch } = useAddon(id)
 
   if (isLoading)
-    return (
-      <div className="flex justify-center py-16">
-        <Spinner className="size-6" />
-      </div>
-    )
-  if (isError || !addon)
-    return <p className="text-destructive">Could not load addon.</p>
+    return <PageSpinner />
+  if (!addon) return <QueryError error={error} what="addon" onRetry={refetch} />
   if (!addon.can_manage)
     return (
       <p className="text-muted-foreground">
@@ -111,11 +110,7 @@ function EditForm({ addon }: { addon: Addon }) {
               </Select>
             </Field>
 
-            {update.isError && (
-              <p className="text-sm text-destructive">
-                Update failed: {update.error.message}
-              </p>
-            )}
+            <FormError error={update.error} />
 
             <div className="flex justify-end gap-2 border-t border-border pt-4">
               <Link
@@ -138,41 +133,21 @@ function EditForm({ addon }: { addon: Addon }) {
           </div>
 
           <dl className="flex flex-col gap-3 text-sm">
-            <div className="flex flex-col gap-1">
-              <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Git URL
-              </dt>
-              <dd>
-                <code className="break-all">
-                  {addon.repo?.git_url ?? "-"}
-                </code>
-              </dd>
-            </div>
-            <div className="flex flex-col gap-1">
-              <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Default branch
-              </dt>
-              <dd>
-                <code>{addon.repo?.default_branch ?? "-"}</code>
-              </dd>
-            </div>
-            <div className="flex flex-col gap-1">
-              <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Integration
-              </dt>
-              <dd>
-                {addon.repo?.integration ? (
-                  <span>
-                    {addon.repo.integration.provider}
-                    {addon.repo.integration.account_name
-                      ? ` (${addon.repo.integration.account_name})`
-                      : ""}
-                  </span>
-                ) : (
-                  <span className="text-muted-foreground">none (anonymous clone)</span>
-                )}
-              </dd>
-            </div>
+            <Detail label="Git URL">
+              <code className="break-all">
+                {addon.repo?.git_url ?? "-"}
+              </code>
+            </Detail>
+            <Detail label="Default branch">
+              <code>{addon.repo?.default_branch ?? "-"}</code>
+            </Detail>
+            <Detail label="Integration">
+              {addon.repo?.integration ? (
+                <span>{integrationLabel(addon.repo.integration)}</span>
+              ) : (
+                <span className="text-muted-foreground">none (anonymous clone)</span>
+              )}
+            </Detail>
           </dl>
 
           <Link

@@ -8,15 +8,17 @@ import {
   buttonVariants,
   Card,
   Field,
+  FormError,
   Input,
   Select,
-  Spinner,
+  PageSpinner,
 } from "@/components/ui"
 import { useRegisterAddon } from "@/hooks/addons/use-register-addon"
 import { useMe } from "@/hooks/auth/use-me"
 import { useIntegrations } from "@/hooks/integrations/use-integrations"
 import { useMyRepos } from "@/hooks/repos/use-my-repos"
 import type { OAuthIntegration, Repo, Visibility } from "@/lib/types"
+import { integrationLabel } from "@/lib/utils"
 
 type RepoMode = "existing" | "new"
 
@@ -27,11 +29,7 @@ export default function AddonNewPage() {
   const [searchParams] = useSearchParams()
 
   if (meLoading || reposLoading)
-    return (
-      <div className="flex justify-center py-16">
-        <Spinner className="size-6" />
-      </div>
-    )
+    return <PageSpinner />
   if (!user)
     return <p>You must be logged in to register an addon.</p>
 
@@ -207,8 +205,7 @@ function NewAddonForm({
                   <option value="">None (anonymous clone)</option>
                   {integrations.map((i) => (
                     <option key={i.id} value={i.id}>
-                      {i.provider}
-                      {i.account_name ? ` (${i.account_name})` : ""}
+                      {integrationLabel(i)}
                     </option>
                   ))}
                 </Select>
@@ -252,11 +249,7 @@ function NewAddonForm({
           </Field>
         </Card>
 
-        {register.isError && (
-          <p className="text-sm text-destructive">
-            Registration failed: {register.error.message}
-          </p>
-        )}
+        <FormError error={register.error} />
 
           <div className="flex justify-end">
             <Button type="submit" loading={register.isPending}>

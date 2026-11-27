@@ -17,7 +17,7 @@ import {
   useIntegrations,
 } from "@/hooks/integrations/use-integrations"
 import { BACKEND_BASE } from "@/lib/api"
-import { cn } from "@/lib/utils"
+import { cn, formatDate } from "@/lib/utils"
 import type { OAuthIntegration } from "@/lib/types"
 
 export function ProfileIntegrationsTab() {
@@ -117,7 +117,7 @@ function IntegrationPanel({
         <span className="font-medium capitalize">{i.provider}</span>
         {i.account_name && <Badge variant="accent">{i.account_name}</Badge>}
         <span className="text-xs text-muted-foreground">
-          connected {new Date(i.created_at).toLocaleDateString()}
+          connected {formatDate(i.created_at)}
         </span>
       </div>
       <ConfirmDialog

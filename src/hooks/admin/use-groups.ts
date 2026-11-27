@@ -13,7 +13,7 @@ export function useGroups() {
 export function useCreateGroup() {
   const qc = useQueryClient()
   return useMutation<Group, Error, { name: string }>({
-    meta: { successMessage: "Group created" },
+    meta: { successMessage: "Group created", inlineError: true },
     mutationFn: (req) =>
       api<Group>("/api/v1/groups", {
         method: "POST",

@@ -9,6 +9,7 @@ import {
   CardHeader,
   CardTitle,
   Input,
+  PageSpinner,
   Select,
   Table,
   TBody,
@@ -17,14 +18,15 @@ import {
   THead,
   TR,
 } from "@/components/ui"
+import { QueryError } from "@/components/query-error"
 import { useAddonOptions } from "@/hooks/addons/use-addons"
 import { useGrantGroupAddon, useGroupAddons, useRevokeGroupAddon } from "@/hooks/admin/use-group-addons"
 import type { AddonRole } from "@/lib/types"
-import { dangerGhost } from "@/pages/admin/group-detail"
+import { formatDate } from "@/lib/utils"
 
 export function GroupAddonsTab() {
   const { id = "" } = useParams()
-  const { data: addonAccess } = useGroupAddons(id)
+  const { data: addonAccess, isLoading, error, refetch } = useGroupAddons(id)
   const [search, setSearch] = useState("")
   const { data: addonsResponse } = useAddonOptions(
     useDeferredValue(search.trim()),
@@ -95,7 +97,11 @@ export function GroupAddonsTab() {
           </Button>
         </form>
 
-        {(addonAccess ?? []).length === 0 ? (
+        {isLoading ? (
+          <PageSpinner />
+        ) : error ? (
+          <QueryError error={error} what="addon access" onRetry={refetch} />
+        ) : (addonAccess ?? []).length === 0 ? (
           <p className="text-sm text-muted-foreground">No addon access granted.</p>
         ) : (
           <Table>
@@ -146,13 +152,12 @@ export function GroupAddonsTab() {
                       </Select>
                     </TD>
                     <TD className="text-muted-foreground">
-                      {new Date(a.created_at).toLocaleDateString()}
+                      {formatDate(a.created_at)}
                     </TD>
                     <TD className="text-right">
                       <Button
-                        variant="ghost"
+                        variant="destructive-ghost"
                         size="sm"
-                        className={dangerGhost}
                         disabled={revokeAddon.isPending}
                         onClick={() => revokeAddon.mutate(a.addon_id)}
                       >

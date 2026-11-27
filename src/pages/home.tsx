@@ -14,6 +14,9 @@ import { useAddons } from "@/hooks/addons/use-addons"
 import { useSeries } from "@/hooks/addons/use-series"
 import { useMe } from "@/hooks/auth/use-me"
 import type { Addon } from "@/lib/types"
+import { formatDate } from "@/lib/utils"
+import { VisibilityBadge } from "@/components/visibility-badge"
+import { QueryError } from "@/components/query-error"
 
 export default function HomePage() {
   const { data: user } = useMe()
@@ -31,6 +34,8 @@ export default function HomePage() {
   const {
     data,
     isLoading,
+    error,
+    refetch,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
@@ -83,6 +88,8 @@ export default function HomePage() {
 
       {isLoading ? (
         <LoadingGrid />
+      ) : error && addons.length === 0 ? (
+        <QueryError error={error} what="addons" onRetry={refetch} />
       ) : addons.length === 0 ? (
         <EmptyState
           icon={Package}
@@ -155,9 +162,7 @@ function AddonCard({ addon }: { addon: Addon }) {
               )}
             </div>
           </div>
-          <Badge variant={addon.visibility === "public" ? "neutral" : "warning"}>
-            {addon.visibility}
-          </Badge>
+          <VisibilityBadge visibility={addon.visibility} />
         </div>
 
         {latest?.summary && (
@@ -180,7 +185,7 @@ function AddonCard({ addon }: { addon: Addon }) {
           <span>
             {count} version{count === 1 ? "" : "s"}
           </span>
-          <span>Updated {new Date(addon.updated_at).toLocaleDateString()}</span>
+          <span>Updated {formatDate(addon.updated_at)}</span>
         </div>
       </Card>
     </Link>

@@ -8,6 +8,7 @@ import {
   ConfirmDialog,
   CopyButton,
   Field,
+  FormError,
   Input,
   Select,
   Spinner,
@@ -24,6 +25,7 @@ import type {
   CreatedApiToken,
   TokenScope,
 } from "@/lib/types"
+import { formatDate, formatDateTime } from "@/lib/utils"
 
 // TokenManager creates, lists and revokes the tokens of one owner.
 export function TokenManager({
@@ -98,11 +100,7 @@ export function TokenManager({
           </Button>
         </div>
       </form>
-      {createToken.isError && (
-        <p className="text-sm text-destructive">
-          Error: {createToken.error.message}
-        </p>
-      )}
+      <FormError error={createToken.error} />
       {created && (
         <div className="flex flex-col gap-2 rounded-lg border border-warning/40 bg-warning/10 p-4">
           <p className="text-sm font-medium">
@@ -166,14 +164,14 @@ export function TokenManager({
                   )}
                 </TD>
                 <TD className="text-muted-foreground">
-                  {new Date(t.created_at).toLocaleDateString()}
+                  {formatDate(t.created_at)}
                 </TD>
                 <TD className="text-muted-foreground">
                   <TokenExpiry expiresAt={t.expires_at} />
                 </TD>
                 <TD className="text-muted-foreground">
                   {t.last_used_at
-                    ? new Date(t.last_used_at).toLocaleString()
+                    ? formatDateTime(t.last_used_at)
                     : "never"}
                 </TD>
                 <TD className="text-right">
@@ -285,5 +283,5 @@ function TokenExpiry({ expiresAt }: { expiresAt?: string | null }) {
   if (!expiresAt) return "never"
   const date = new Date(expiresAt)
   if (date.getTime() <= now) return <Badge variant="danger">expired</Badge>
-  return date.toLocaleDateString()
+  return formatDate(date)
 }

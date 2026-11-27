@@ -3,14 +3,16 @@ import { useState } from "react"
 import type { FormEvent } from "react"
 import { Link, useNavigate, useParams } from "react-router"
 import { PageHeader } from "@/components/page-header"
+import { MetaCell } from "@/components/meta"
+import { DangerZone } from "@/components/danger-zone"
 import {
-  Badge,
   Button,
   buttonVariants,
   Card,
   ConfirmDialog,
   EmptyState,
   Field,
+  FormError,
   Input,
   Select,
   Skeleton,
@@ -26,15 +28,17 @@ import { useDeleteRepo } from "@/hooks/repos/use-delete-repo"
 import { useRepo } from "@/hooks/repos/use-repo"
 import { useUpdateRepo } from "@/hooks/repos/use-update-repo"
 import type { Repo } from "@/lib/types"
+import { integrationLabel } from "@/lib/utils"
+import { VisibilityBadge } from "@/components/visibility-badge"
+import { QueryError } from "@/components/query-error"
 
 export default function RepoDetailPage() {
   const { id = "" } = useParams()
-  const { data: repo, isLoading, isError } = useRepo(id)
+  const { data: repo, isLoading, error, refetch } = useRepo(id)
   const navigate = useNavigate()
 
   if (isLoading) return <RepoSkeleton />
-  if (isError) return <p className="text-destructive">Could not load repo.</p>
-  if (!repo) return <p>Repo not found.</p>
+  if (!repo) return <QueryError error={error} what="repository" onRetry={refetch} />
 
   const addons = repo.addons ?? []
 
@@ -57,7 +61,7 @@ export default function RepoDetailPage() {
             label="Integration"
             value={
               repo.integration
-                ? `${repo.integration.provider}${repo.integration.account_name ? ` (${repo.integration.account_name})` : ""}`
+                ? integrationLabel(repo.integration)
                 : "none (anonymous clone)"
             }
           />
@@ -114,11 +118,7 @@ export default function RepoDetailPage() {
                     )}
                   </TD>
                   <TD>
-                    <Badge
-                      variant={a.visibility === "public" ? "neutral" : "warning"}
-                    >
-                      {a.visibility}
-                    </Badge>
+                    <VisibilityBadge visibility={a.visibility} />
                   </TD>
                   <TD className="text-muted-foreground">{a.versions?.length ?? 0}</TD>
                 </TR>
@@ -129,7 +129,7 @@ export default function RepoDetailPage() {
       </section>
 
       {repo.can_manage && (
-        <DangerZone
+        <DeleteRepo
           repoId={repo.id}
           addonCount={addons.length}
           onDeleted={() => navigate("/profile")}
@@ -146,19 +146,6 @@ function RepoSkeleton() {
       <Skeleton className="h-8 w-40" />
       <Skeleton className="h-32 w-full rounded-xl" />
       <Skeleton className="h-40 w-full rounded-xl" />
-    </div>
-  )
-}
-
-function MetaCell({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-0 flex-1 p-4">
-      <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-        {label}
-      </div>
-      <div className="mt-1 truncate font-medium" title={value}>
-        {value}
-      </div>
     </div>
   )
 }
@@ -213,25 +200,18 @@ function RepoSettings({ repo }: { repo: Repo }) {
             <option value="">None (anonymous clone)</option>
             {foreignIntegration && (
               <option value={foreignIntegration.id}>
-                {foreignIntegration.provider}
-                {foreignIntegration.account_name
-                  ? ` (${foreignIntegration.account_name})`
-                  : ""}
-                , of the owner
+                {integrationLabel(foreignIntegration)}, of the owner
               </option>
             )}
             {(integrations ?? []).map((i) => (
               <option key={i.id} value={i.id}>
-                {i.provider}
-                {i.account_name ? ` (${i.account_name})` : ""}
+                {integrationLabel(i)}
               </option>
             ))}
           </Select>
         </Field>
 
-        {update.isError && (
-          <p className="text-sm text-destructive">{update.error.message}</p>
-        )}
+        <FormError error={update.error} />
 
         <div className="flex justify-end">
           <Button type="submit" loading={update.isPending}>
@@ -243,7 +223,7 @@ function RepoSettings({ repo }: { repo: Repo }) {
   )
 }
 
-function DangerZone({
+function DeleteRepo({
   repoId,
   addonCount,
   onDeleted,
@@ -256,34 +236,27 @@ function DangerZone({
   const blocked = addonCount > 0
 
   return (
-    <Card className="border-destructive/30 p-5">
-      <h2 className="text-base font-semibold text-destructive">Danger zone</h2>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {blocked
+    <DangerZone
+      description={
+        blocked
           ? `Delete the ${addonCount} addon${addonCount === 1 ? "" : "s"} first to remove this repo.`
-          : "Permanently removes this repo. This cannot be undone."}
-      </p>
-      <div className="mt-4">
-        <ConfirmDialog
-          trigger={
-            <Button variant="destructive" disabled={blocked} loading={del.isPending}>
-              <Trash2 className="size-4" />
-              Delete repo
-            </Button>
-          }
-          title="Delete this repo?"
-          description="This cannot be undone."
-          confirmLabel="Delete repo"
-          destructive
-          loading={del.isPending}
-          onConfirm={() => del.mutate(repoId, { onSuccess: onDeleted })}
-        />
-      </div>
-      {del.isError && (
-        <p className="mt-2 text-sm text-destructive">
-          Delete failed: {del.error.message}
-        </p>
-      )}
-    </Card>
+          : "Permanently removes this repo. This cannot be undone."
+      }
+    >
+      <ConfirmDialog
+        trigger={
+          <Button variant="destructive" disabled={blocked} loading={del.isPending}>
+            <Trash2 className="size-4" />
+            Delete repo
+          </Button>
+        }
+        title="Delete this repo?"
+        description="This cannot be undone."
+        confirmLabel="Delete repo"
+        destructive
+        loading={del.isPending}
+        onConfirm={() => del.mutate(repoId, { onSuccess: onDeleted })}
+      />
+    </DangerZone>
   )
 }

@@ -1,7 +1,7 @@
 import { FileText } from "lucide-react"
 import { useMemo, useState } from "react"
 import { useOutletContext } from "react-router"
-import { Card, Select, Spinner } from "@/components/ui"
+import { Card, EmptyState, Select, Spinner } from "@/components/ui"
 import { useAddonReadme } from "@/hooks/addons/use-addon-readme"
 import type { AddonDetail, AddonVersion } from "@/lib/types"
 
@@ -24,7 +24,14 @@ function ReadmeSection({
   const version = selected || defaultVersion
   const { data, isLoading, isError } = useAddonReadme(addonId, version)
 
-  if (readable.length === 0) return null
+  if (readable.length === 0)
+    return (
+      <EmptyState
+        icon={FileText}
+        title="No README yet"
+        description="It shows once a version of this addon is built."
+      />
+    )
 
   return (
     <Card>

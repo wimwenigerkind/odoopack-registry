@@ -13,7 +13,7 @@ import { useMe } from "@/hooks/auth/use-me"
 import { useProviders } from "@/hooks/auth/use-providers"
 import { useUnlinkIdentity } from "@/hooks/auth/use-unlink-identity"
 import { BACKEND_BASE } from "@/lib/api"
-import { cn } from "@/lib/utils"
+import { cn, formatDate } from "@/lib/utils"
 
 type Identity = { id: string; provider: string; created_at: string }
 
@@ -53,15 +53,14 @@ function AccountsCard({ identities }: { identities: Identity[] }) {
                 <span className="flex items-center gap-2">
                   <span className="font-medium capitalize">{i.provider}</span>
                   <span className="text-xs text-muted-foreground">
-                    linked {new Date(i.created_at).toLocaleDateString()}
+                    linked {formatDate(i.created_at)}
                   </span>
                 </span>
                 <ConfirmDialog
                   trigger={
                     <Button
-                      variant="ghost"
+                      variant="destructive-ghost"
                       size="sm"
-                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                     >
                       Unlink
                     </Button>
@@ -75,11 +74,6 @@ function AccountsCard({ identities }: { identities: Identity[] }) {
               </li>
             ))}
           </ul>
-        )}
-        {unlink.isError && (
-          <p className="text-sm text-destructive">
-            Unlink failed: {unlink.error.message}
-          </p>
         )}
         {providers.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">

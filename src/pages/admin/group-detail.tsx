@@ -1,28 +1,22 @@
 import { Package, Users } from "lucide-react"
 import { Outlet, useParams } from "react-router"
 import { PageHeader } from "@/components/page-header"
-import { Spinner } from "@/components/ui"
+import { PageSpinner } from "@/components/ui"
 import { TabNav } from "@/components/tab-nav"
+import { QueryError } from "@/components/query-error"
 import { useGroupAddons } from "@/hooks/admin/use-group-addons"
 import { useGroupMembers } from "@/hooks/admin/use-group-members"
 import { useGroup } from "@/hooks/admin/use-group"
 
-export const dangerGhost = "text-destructive hover:bg-destructive/10 hover:text-destructive"
-
 export default function AdminGroupDetailPage() {
   const { id = "" } = useParams()
-  const { data: group, isLoading, isError } = useGroup(id)
+  const { data: group, isLoading, error, refetch } = useGroup(id)
   const { data: members } = useGroupMembers(id)
   const { data: addonAccess } = useGroupAddons(id)
 
   if (isLoading)
-    return (
-      <div className="flex justify-center py-16">
-        <Spinner className="size-6" />
-      </div>
-    )
-  if (isError) return <p className="text-destructive">Could not load group.</p>
-  if (!group) return <p>Group not found.</p>
+    return <PageSpinner />
+  if (!group) return <QueryError error={error} what="group" onRetry={refetch} />
 
   const base = `/admin/groups/${group.id}`
   return (

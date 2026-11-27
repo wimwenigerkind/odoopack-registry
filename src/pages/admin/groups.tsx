@@ -9,6 +9,7 @@ import {
   ConfirmDialog,
   EmptyState,
   Field,
+  FormError,
   Input,
   Spinner,
   Table,
@@ -23,6 +24,7 @@ import {
   useDeleteGroup,
   useGroups,
 } from "@/hooks/admin/use-groups"
+import { formatDate } from "@/lib/utils"
 
 export default function AdminGroupsPage() {
   const { data: groups, isLoading, isError } = useGroups()
@@ -62,11 +64,7 @@ export default function AdminGroupsPage() {
             Create
           </Button>
         </form>
-        {createGroup.isError && (
-          <p className="mt-2 text-sm text-destructive">
-            Failed to create: {createGroup.error.message}
-          </p>
-        )}
+        <FormError error={createGroup.error} className="mt-2" />
       </Card>
 
       {isLoading ? (
@@ -98,15 +96,14 @@ export default function AdminGroupsPage() {
                   </Link>
                 </TD>
                 <TD className="text-muted-foreground">
-                  {new Date(g.created_at).toLocaleDateString()}
+                  {formatDate(g.created_at)}
                 </TD>
                 <TD className="text-right">
                   <ConfirmDialog
                     trigger={
                       <Button
-                        variant="ghost"
+                        variant="destructive-ghost"
                         size="sm"
-                        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                         aria-label={`Delete group ${g.name}`}
                       >
                         <Trash2 className="size-4" />

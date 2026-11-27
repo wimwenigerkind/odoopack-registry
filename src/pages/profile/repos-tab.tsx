@@ -16,6 +16,7 @@ import {
   TR,
 } from "@/components/ui"
 import { useMyRepos } from "@/hooks/repos/use-my-repos"
+import { formatDate, integrationLabel } from "@/lib/utils"
 
 export function ProfileReposTab() {
   const { data: repos, isLoading, isError } = useMyRepos()
@@ -73,11 +74,11 @@ export function ProfileReposTab() {
                   </TD>
                   <TD className="text-muted-foreground">
                     {r.integration
-                      ? `${r.integration.provider}${r.integration.account_name ? ` (${r.integration.account_name})` : ""}`
+                      ? integrationLabel(r.integration)
                       : "-"}
                   </TD>
                   <TD className="text-muted-foreground">
-                    {new Date(r.created_at).toLocaleDateString()}
+                    {formatDate(r.created_at)}
                   </TD>
                 </TR>
               ))}

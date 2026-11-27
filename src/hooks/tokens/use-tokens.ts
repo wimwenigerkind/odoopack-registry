@@ -17,7 +17,7 @@ export function useTokens() {
 export function useCreateToken() {
   const qc = useQueryClient()
   return useMutation<CreatedApiToken, Error, CreateTokenRequest>({
-    meta: { successMessage: "Token created" },
+    meta: { successMessage: "Token created", inlineError: true },
     mutationFn: (req) =>
       api<CreatedApiToken>("/api/v1/me/tokens", {
         method: "POST",

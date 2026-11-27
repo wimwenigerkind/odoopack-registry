@@ -1,10 +1,12 @@
 import { Boxes, Trash2 } from "lucide-react"
-import type { ReactNode } from "react"
 import { Link, useNavigate, useOutletContext } from "react-router"
 import { Badge, Button, Card, ConfirmDialog } from "@/components/ui"
+import { Detail } from "@/components/meta"
+import { DangerZone } from "@/components/danger-zone"
 import { useDeleteAddon } from "@/hooks/addons/use-delete-addon"
 import type { AddonDetail, AddonVersion } from "@/lib/types"
 import { latestVersion } from "@/lib/versions"
+import { integrationLabel } from "@/lib/utils"
 
 export function AddonDetailsTab() {
   const addon = useOutletContext<AddonDetail>()
@@ -41,12 +43,7 @@ export function AddonDetailsTab() {
           </Detail>
           <Detail label="Integration">
             {integration ? (
-              <span>
-                {integration.provider}
-                {integration.account_name
-                  ? ` (${integration.account_name})`
-                  : ""}
-              </span>
+              <span>{integrationLabel(integration)}</span>
             ) : (
               <span className="text-muted-foreground">none (anonymous clone)</span>
             )}
@@ -76,38 +73,28 @@ export function AddonDetailsTab() {
       </Card>
       <RequiresSection versions={versions} />
       {addon.can_manage && (
-        <Card className="border-destructive/30 p-5">
-          <h2 className="text-base font-semibold text-destructive">Danger zone</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Removes the addon, all its versions, and built zipballs. The
-            underlying repo stays.
-          </p>
-          <div className="mt-4">
-            <ConfirmDialog
-              trigger={
-                <Button variant="destructive" loading={deleteAddon.isPending}>
-                  <Trash2 className="size-4" />
-                  Delete addon
-                </Button>
-              }
-              title={`Delete addon ${addon.name}?`}
-              description="This cannot be undone."
-              confirmLabel="Delete addon"
-              destructive
-              loading={deleteAddon.isPending}
-              onConfirm={() =>
-                deleteAddon.mutate(addon.id, {
-                  onSuccess: () => navigate("/"),
-                })
-              }
-            />
-          </div>
-          {deleteAddon.isError && (
-            <p className="mt-2 text-sm text-destructive">
-              Delete failed: {deleteAddon.error.message}
-            </p>
-          )}
-        </Card>
+        <DangerZone
+          description="Removes the addon, all its versions, and built zipballs. The underlying repo stays."
+        >
+          <ConfirmDialog
+            trigger={
+              <Button variant="destructive" loading={deleteAddon.isPending}>
+                <Trash2 className="size-4" />
+                Delete addon
+              </Button>
+            }
+            title={`Delete addon ${addon.name}?`}
+            description="This cannot be undone."
+            confirmLabel="Delete addon"
+            destructive
+            loading={deleteAddon.isPending}
+            onConfirm={() =>
+              deleteAddon.mutate(addon.id, {
+                onSuccess: () => navigate("/"),
+              })
+            }
+          />
+        </DangerZone>
       )}
     </div>
   )
@@ -159,16 +146,5 @@ function RequiresSection({ versions }: { versions: AddonVersion[] }) {
         ))}
       </ul>
     </Card>
-  )
-}
-
-function Detail({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-1">
-      <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-        {label}
-      </dt>
-      <dd>{children}</dd>
-    </div>
   )
 }
