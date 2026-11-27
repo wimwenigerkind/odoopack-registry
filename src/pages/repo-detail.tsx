@@ -169,6 +169,13 @@ function RepoSettings({ repo }: { repo: Repo }) {
   const [gitURL, setGitURL] = useState(repo.git_url)
   const [defaultBranch, setDefaultBranch] = useState(repo.default_branch)
   const [integrationID, setIntegrationID] = useState(repo.integration_id ?? "")
+  // Missing from the list of an admin, who does not own it.
+  const foreignIntegration =
+    repo.integration &&
+    integrations &&
+    !integrations.some((i) => i.id === repo.integration?.id)
+      ? repo.integration
+      : null
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault()
@@ -204,6 +211,15 @@ function RepoSettings({ repo }: { repo: Repo }) {
             onChange={(e) => setIntegrationID(e.target.value)}
           >
             <option value="">None (anonymous clone)</option>
+            {foreignIntegration && (
+              <option value={foreignIntegration.id}>
+                {foreignIntegration.provider}
+                {foreignIntegration.account_name
+                  ? ` (${foreignIntegration.account_name})`
+                  : ""}
+                , of the owner
+              </option>
+            )}
             {(integrations ?? []).map((i) => (
               <option key={i.id} value={i.id}>
                 {i.provider}
