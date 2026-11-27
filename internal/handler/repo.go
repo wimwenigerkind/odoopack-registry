@@ -163,16 +163,19 @@ func (h *RepoHandler) Update(c *gin.Context) {
 				c.JSON(http.StatusBadRequest, gin.H{"error": "invalid integration_id"})
 				return
 			}
-			it, err := h.integrations.GetByID(integrationID)
-			if err != nil || it == nil {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "integration not found"})
-				return
+			// Keeping the current integration needs no ownership of it.
+			if repo.IntegrationID == nil || *repo.IntegrationID != integrationID {
+				it, err := h.integrations.GetByID(integrationID)
+				if err != nil || it == nil {
+					c.JSON(http.StatusBadRequest, gin.H{"error": "integration not found"})
+					return
+				}
+				if it.OwnerID != userID {
+					c.JSON(http.StatusForbidden, gin.H{"error": "integration not owned by user"})
+					return
+				}
+				repo.IntegrationID = &integrationID
 			}
-			if it.OwnerID != userID {
-				c.JSON(http.StatusForbidden, gin.H{"error": "integration not owned by user"})
-				return
-			}
-			repo.IntegrationID = &integrationID
 		}
 	}
 
