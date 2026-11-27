@@ -28,6 +28,12 @@ export default function AddonEditPage() {
     )
   if (isError || !addon)
     return <p className="text-destructive">Could not load addon.</p>
+  if (!addon.can_manage)
+    return (
+      <p className="text-muted-foreground">
+        Only the owner of the repository or an admin can edit this addon.
+      </p>
+    )
 
   return <EditForm key={addon.id} addon={addon} />
 }
