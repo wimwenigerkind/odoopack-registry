@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/pb33f/libopenapi"
 	validator "github.com/pb33f/libopenapi-validator"
+	"github.com/wimwenigerkind/odoopack-registry/internal/config"
 	"github.com/wimwenigerkind/odoopack-registry/internal/middleware"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
 	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
@@ -193,7 +194,7 @@ func TestRegistryAuthContract(t *testing.T) {
 	tests := []struct {
 		name   string
 		tokens middleware.TokenStore
-		mode   string
+		mode   config.Mode
 		token  string
 		path   string
 		status int

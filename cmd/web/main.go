@@ -2,18 +2,15 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/spf13/viper"
 	"github.com/wimwenigerkind/odoopack-registry/internal/auth"
 	"github.com/wimwenigerkind/odoopack-registry/internal/bootstrap"
 	"github.com/wimwenigerkind/odoopack-registry/internal/buildinfo"
@@ -40,36 +37,30 @@ func main() {
 }
 
 func run() error {
-	config.LoadConfig()
-	if err := logger.Setup(viper.GetString("log.level")); err != nil {
-		return fmt.Errorf("config: %w", err)
-	}
-
-	mode := viper.GetString("instance.mode")
-	if err := config.ValidateInstanceMode(mode); err != nil {
-		return fmt.Errorf("config: %w", err)
-	}
-	limits, err := config.LoadLimits()
+	cfg, err := config.Load()
 	if err != nil {
+		return err
+	}
+	if err := logger.Setup(cfg.Log.Level); err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
 
-	cipher, err := bootstrap.IntegrationCipher()
+	cipher, err := bootstrap.IntegrationCipher(cfg)
 	if err != nil {
 		return fmt.Errorf("integration encryption: %w", err)
 	}
 
-	db, err := database.Connect(viper.GetString("database.dsn"))
+	db, err := database.Connect(cfg.Database.DSN)
 	if err != nil {
 		return fmt.Errorf("database connect: %w", err)
 	}
-	if config.AutoMigrate() {
+	if cfg.MigrateOnStart() {
 		if err := database.Migrate(db, cipher); err != nil {
 			return fmt.Errorf("database migrate: %w", err)
 		}
 	}
 
-	store, err := bootstrap.Storage()
+	store, err := bootstrap.Storage(cfg.Storage)
 	if err != nil {
 		return fmt.Errorf("storage: %w", err)
 	}
@@ -77,33 +68,24 @@ func run() error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	authProviders, err := auth.LoadProviders(ctx, viper.GetString("base_url"))
+	authProviders, err := auth.LoadProviders(ctx, cfg.BaseURL, cfg.Auth.Providers)
 	if err != nil {
 		return fmt.Errorf("auth providers: %w", err)
 	}
 	authRegistry := auth.NewRegistry(authProviders)
 
-	stateStore, err := bootstrap.StateStore()
+	stateStore, err := bootstrap.StateStore(cfg)
 	if err != nil {
 		return fmt.Errorf("state store: %w", err)
 	}
 	defer stateStore.Stop()
-	sessionStore, err := bootstrap.SessionStore()
+	sessionStore, err := bootstrap.SessionStore(cfg)
 	if err != nil {
 		return fmt.Errorf("session store: %w", err)
 	}
 	defer sessionStore.Stop()
 
-	baseURL := strings.TrimSpace(viper.GetString("base_url"))
-	if baseURL == "" {
-		return errors.New("config: base_url must be set")
-	}
-	var explicitSecure *bool
-	if viper.IsSet("auth.cookie_secure") {
-		v := viper.GetBool("auth.cookie_secure")
-		explicitSecure = &v
-	}
-	cookieSecure, insecure := config.CookieSecure(baseURL, explicitSecure)
+	cookieSecure, insecure := config.CookieSecure(cfg.BaseURL, cfg.Auth.CookieSecure)
 	if insecure {
 		slog.Warn("auth.cookie_secure is false although base_url is https: session cookies are sent over plain http too")
 	}
@@ -115,10 +97,10 @@ func run() error {
 		Auth:         authRegistry,
 		States:       stateStore,
 		Sessions:     sessionStore,
-		Limits:       limits,
-		Mode:         mode,
-		BaseURL:      baseURL,
-		Origins:      viper.GetStringSlice("cors.allowed_origins"),
+		Limits:       cfg.Limits,
+		Mode:         cfg.Instance.Mode,
+		BaseURL:      cfg.BaseURL,
+		Origins:      cfg.CORS.AllowedOrigins,
 		CookieSecure: cookieSecure,
 		Log:          slog.Default(),
 	})
@@ -126,7 +108,7 @@ func run() error {
 		return fmt.Errorf("router: %w", err)
 	}
 
-	addr := viper.GetString("server_address")
+	addr := cfg.ServerAddress
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           r,

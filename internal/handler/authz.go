@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/wimwenigerkind/odoopack-registry/internal/config"
 	"github.com/wimwenigerkind/odoopack-registry/internal/middleware"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
@@ -78,8 +79,8 @@ func currentUserIsAdmin(c *gin.Context, users *repository.UserRepository) (bool,
 // The checks return an error only for a failed lookup, so that it is no 404:
 // the CLI would move on to the next index.
 
-func canReadAddon(c *gin.Context, addon *models.Addon, groups *repository.GroupRepository, users *repository.UserRepository, mode string) (bool, error) {
-	if addon.Visibility == models.VisibilityPublic && mode != "private" {
+func canReadAddon(c *gin.Context, addon *models.Addon, groups *repository.GroupRepository, users *repository.UserRepository, mode config.Mode) (bool, error) {
+	if addon.Visibility == models.VisibilityPublic && mode != config.ModePrivate {
 		return true, nil
 	}
 	uid, ok := middleware.CurrentUserID(c)
@@ -123,7 +124,7 @@ func ownsAddon(c *gin.Context, addon *models.Addon, users *repository.UserReposi
 	return currentUserIsAdmin(c, users)
 }
 
-func canReadRepo(c *gin.Context, repo *models.Repo, addons []models.Addon, groups *repository.GroupRepository, users *repository.UserRepository, mode string) (bool, error) {
+func canReadRepo(c *gin.Context, repo *models.Repo, addons []models.Addon, groups *repository.GroupRepository, users *repository.UserRepository, mode config.Mode) (bool, error) {
 	if can, err := canWriteRepo(c, repo, users); err != nil || can {
 		return can, err
 	}

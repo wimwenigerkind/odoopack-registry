@@ -1,30 +1,138 @@
 package config
 
 import (
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/spf13/viper"
 )
 
-func TestValidateInstanceMode(t *testing.T) {
+// loadWith loads a config.yaml with content, none for "", and the
+// environment env.
+func loadWith(t *testing.T, content string, env map[string]string) (*Config, error) {
+	t.Helper()
+	t.Chdir(t.TempDir())
+	if content != "" {
+		if err := os.WriteFile("config.yaml", []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for k, v := range env {
+		t.Setenv(k, v)
+	}
+	return load(viper.New())
+}
+
+func TestLoadConfigFile(t *testing.T) {
+	for _, tc := range []struct {
+		name, content string
+		ok            bool
+	}{
+		{"missing", "", true},
+		{"valid", "instance:\n  mode: private\n", true},
+		{"broken", "instance:\n  mode: [private\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := loadWith(t, tc.content, nil); (err == nil) != tc.ok {
+				t.Errorf("load() = %v, want ok=%v", err, tc.ok)
+			}
+		})
+	}
+}
+
+func TestLoadUnknownKeys(t *testing.T) {
+	for _, tc := range []struct{ name, content, want string }{
+		{"top level", "server_adress: :6969\n", "server_adress"},
+		{"nested", "worker:\n  cout: 4\n", "cout"},
+		{"limits", "limits:\n  zip_max: 1MiB\n", "zip_max"},
+		{"provider", "auth:\n  acme:\n    type: github\n    client_secrett: x\n", "client_secrett"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := loadWith(t, tc.content, nil)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("load() = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestLoadInstanceMode(t *testing.T) {
 	for _, tc := range []struct {
 		mode string
 		ok   bool
 	}{
 		{"public", true},
 		{"private", true},
-		// viper fills in the "public" default when the key is unset, so an
-		// empty value here was set on purpose and is as wrong as a typo.
 		{"", false},
 		{"privat", false},
 		{"Private", false},
-		{"PUBLIC", false},
 		{" private", false},
 	} {
-		err := ValidateInstanceMode(tc.mode)
+		_, err := loadWith(t, "instance:\n  mode: \""+tc.mode+"\"\n", nil)
 		if (err == nil) != tc.ok {
-			t.Errorf("ValidateInstanceMode(%q) = %v, want ok=%v", tc.mode, err, tc.ok)
+			t.Errorf("instance.mode %q: %v, want ok=%v", tc.mode, err, tc.ok)
 		}
+	}
+}
+
+func TestLoadReportsEveryFailure(t *testing.T) {
+	_, err := loadWith(t, "base_url: acme\ninstance:\n  mode: privat\nlimits:\n  job_timeout: 1s\n",
+		map[string]string{"WORKER_COUNT": "0", "SESSION_STORE": "file"})
+	if err == nil {
+		t.Fatal("load() succeeded")
+	}
+	for _, key := range []string{"base_url", "instance.mode", "limits.job_timeout", "worker.count", "session.store"} {
+		if !strings.Contains(err.Error(), key) {
+			t.Errorf("error %q does not name %s", err, key)
+		}
+	}
+}
+
+func TestLoadUnsetByDefaultFromEnv(t *testing.T) {
+	cfg, err := loadWith(t, "", map[string]string{"AUTH_COOKIE_SECURE": "false", "AUTO_MIGRATE": "true"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Auth.CookieSecure == nil || *cfg.Auth.CookieSecure {
+		t.Errorf("auth.cookie_secure = %v, want false", cfg.Auth.CookieSecure)
+	}
+	if cfg.AutoMigrate == nil || !*cfg.AutoMigrate {
+		t.Errorf("auto_migrate = %v, want true", cfg.AutoMigrate)
+	}
+}
+
+func TestLoadProviders(t *testing.T) {
+	cfg, err := loadWith(t, "auth:\n  cookie_secure: true\n  acme:\n    type: forgejo\n    base_url: https://git.acme.example\n    group_team_map:\n      admins: [core]\n",
+		map[string]string{
+			"AUTH_ACME_CLIENT_SECRET": "file-secret",
+			"AUTH_PROVIDERS":          "env",
+			"AUTH_ENV_TYPE":           "github",
+			"AUTH_ENV_ALLOW_LOGIN":    "true",
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	acme, env := cfg.Auth.Providers["acme"], cfg.Auth.Providers["env"]
+	if len(cfg.Auth.Providers) != 2 || acme.Type != "forgejo" || acme.ClientSecret != "file-secret" || len(acme.GroupTeamMap["admins"]) != 1 {
+		t.Errorf("acme = %+v of %d providers", acme, len(cfg.Auth.Providers))
+	}
+	if env.Type != "github" || !env.AllowLogin {
+		t.Errorf("env = %+v", env)
+	}
+}
+
+func TestLoadProviderErrors(t *testing.T) {
+	for _, tc := range []struct{ name, content, want string }{
+		{"no type", "auth:\n  acme:\n    client_id: acme\n", "auth.acme.type is required"},
+		{"not a provider", "auth:\n  acme: forgejo\n", "acme"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := loadWith(t, tc.content, nil)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("load() = %v, want %q", err, tc.want)
+			}
+		})
 	}
 }
 
@@ -55,34 +163,26 @@ func TestCookieSecure(t *testing.T) {
 	}
 }
 
-func TestAutoMigrate(t *testing.T) {
-	cases := []struct {
-		name        string
-		autoMigrate any
-		env         string
-		devMode     bool
-		want        bool
+func TestMigrateOnStart(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		content string
+		env     map[string]string
+		want    bool
 	}{
-		{"unset, production", nil, "", false, false},
-		{"unset, dev mode", nil, "", true, true},
-		{"explicit false wins over dev mode", false, "", true, false},
-		{"explicit true without dev mode", true, "", false, true},
-		{"env false wins over dev mode", nil, "false", true, false},
-	}
-	for _, tc := range cases {
+		{"unset, production", "", nil, false},
+		{"unset, dev mode", "dev_mode: true\n", nil, true},
+		{"explicit false wins over dev mode", "dev_mode: true\nauto_migrate: false\n", nil, false},
+		{"explicit true without dev mode", "auto_migrate: true\n", nil, true},
+		{"env false wins over dev mode", "dev_mode: true\n", map[string]string{"AUTO_MIGRATE": "false"}, false},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
-			viper.Reset()
-			t.Cleanup(viper.Reset)
-			viper.AutomaticEnv()
-			viper.Set("dev_mode", tc.devMode)
-			if tc.autoMigrate != nil {
-				viper.Set("auto_migrate", tc.autoMigrate)
+			cfg, err := loadWith(t, tc.content, tc.env)
+			if err != nil {
+				t.Fatal(err)
 			}
-			if tc.env != "" {
-				t.Setenv("AUTO_MIGRATE", tc.env)
-			}
-			if got := AutoMigrate(); got != tc.want {
-				t.Errorf("AutoMigrate() = %v, want %v", got, tc.want)
+			if got := cfg.MigrateOnStart(); got != tc.want {
+				t.Errorf("MigrateOnStart() = %v, want %v", got, tc.want)
 			}
 		})
 	}

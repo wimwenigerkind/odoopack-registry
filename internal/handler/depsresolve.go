@@ -2,6 +2,7 @@ package handler
 
 import (
 	"github.com/google/uuid"
+	"github.com/wimwenigerkind/odoopack-registry/internal/config"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
 	"github.com/wimwenigerkind/odoopack-spec/name"
@@ -11,7 +12,7 @@ import (
 // resolveVersionDepends loads only the addons that provide a module the
 // versions depend on, so its cost follows the manifests and not the size of
 // the registry. A failed visibility lookup leaves the depends unresolved.
-func resolveVersionDepends(addons *repository.AddonRepository, versions []models.AddonVersion, userID *uuid.UUID, isAdmin bool, mode string) {
+func resolveVersionDepends(addons *repository.AddonRepository, versions []models.AddonVersion, userID *uuid.UUID, isAdmin bool, mode config.Mode) {
 	modules := dependedModules(versions)
 	if len(modules) == 0 {
 		return

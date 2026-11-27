@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/wimwenigerkind/odoopack-registry/internal/config"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -36,7 +37,7 @@ func TestVisibleQueriesByMode(t *testing.T) {
 		name    string
 		userID  *uuid.UUID
 		isAdmin bool
-		mode    string
+		mode    config.Mode
 		want    string
 		notWant string
 	}{

@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/wimwenigerkind/odoopack-registry/internal/auth"
+	"github.com/wimwenigerkind/odoopack-registry/internal/config"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
 	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
@@ -21,7 +22,7 @@ type RepoHandler struct {
 	integrations *repository.IntegrationRepository
 }
 
-func NewRepoHandler(repos *repository.RepoRepository, addons *repository.AddonRepository, groups *repository.GroupRepository, users *repository.UserRepository, integrations *repository.IntegrationRepository, mode string) *RepoHandler {
+func NewRepoHandler(repos *repository.RepoRepository, addons *repository.AddonRepository, groups *repository.GroupRepository, users *repository.UserRepository, integrations *repository.IntegrationRepository, mode config.Mode) *RepoHandler {
 	return &RepoHandler{access: access{addons: addons, groups: groups, users: users, mode: mode}, repos: repos, integrations: integrations}
 }
 

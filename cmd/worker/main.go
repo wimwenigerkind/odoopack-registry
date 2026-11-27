@@ -10,7 +10,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/spf13/viper"
 	"github.com/wimwenigerkind/odoopack-registry/internal/auth"
 	"github.com/wimwenigerkind/odoopack-registry/internal/bootstrap"
 	"github.com/wimwenigerkind/odoopack-registry/internal/buildinfo"
@@ -23,27 +22,25 @@ import (
 )
 
 func main() {
-	config.LoadConfig()
-	if err := logger.Setup(viper.GetString("log.level")); err != nil {
-		bootstrap.Fatal("config", err)
-	}
-
-	limits, err := config.LoadLimits()
+	cfg, err := config.Load()
 	if err != nil {
 		bootstrap.Fatal("config", err)
 	}
+	if err := logger.Setup(cfg.Log.Level); err != nil {
+		bootstrap.Fatal("config", err)
+	}
 
-	cipher, err := bootstrap.IntegrationCipher()
+	cipher, err := bootstrap.IntegrationCipher(cfg)
 	if err != nil {
 		bootstrap.Fatal("integration encryption", err)
 	}
 
-	db, err := database.Connect(viper.GetString("database.dsn"))
+	db, err := database.Connect(cfg.Database.DSN)
 	if err != nil {
 		bootstrap.Fatal("database connect", err)
 	}
 
-	store, err := bootstrap.Storage()
+	store, err := bootstrap.Storage(cfg.Storage)
 	if err != nil {
 		bootstrap.Fatal("storage", err)
 	}
@@ -51,7 +48,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	authProviders, err := auth.LoadProviders(ctx, viper.GetString("base_url"))
+	authProviders, err := auth.LoadProviders(ctx, cfg.BaseURL, cfg.Auth.Providers)
 	if err != nil {
 		bootstrap.Fatal("auth providers", err)
 	}
@@ -60,7 +57,7 @@ func main() {
 	versionRepo := repository.NewAddonVersionRepository(db)
 	integrationRepo := repository.NewIntegrationRepository(db, cipher)
 
-	if addr := viper.GetString("worker.health_address"); addr != "" {
+	if addr := cfg.Worker.HealthAddress; addr != "" {
 		startHealthServer(ctx, addr, db)
 	}
 
@@ -69,8 +66,8 @@ func main() {
 		return
 	}
 
-	consumer := worker.NewConsumer(db, versionRepo, integrationRepo, authRegistry, store, viper.GetDuration("worker.poll_interval"), limits)
-	workers := viper.GetInt("worker.count")
+	consumer := worker.NewConsumer(db, versionRepo, integrationRepo, authRegistry, store, cfg.Worker.PollInterval, cfg.Limits)
+	workers := cfg.Worker.Count
 	slog.Info("starting worker", "workers", workers, "version", buildinfo.Version)
 	consumer.Run(ctx, workers)
 

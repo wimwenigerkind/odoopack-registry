@@ -5,131 +5,95 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/spf13/viper"
+	"github.com/wimwenigerkind/odoopack-registry/internal/config"
 )
 
-func LoadProviders(ctx context.Context, baseURL string) (map[string]Provider, error) {
-	names := collectProviderNames()
-	out := make(map[string]Provider, len(names))
-
-	for _, name := range names {
-		providerType := viper.GetString("auth." + name + ".type")
-		if providerType == "" {
-			continue
-		}
+func LoadProviders(ctx context.Context, baseURL string, providers map[string]config.Provider) (map[string]Provider, error) {
+	out := make(map[string]Provider, len(providers))
+	for name, c := range providers {
 		callback := strings.TrimRight(baseURL, "/") + "/auth/" + name + "/callback"
-		switch providerType {
-		case string(OIDC):
+		switch ProviderType(c.Type) {
+		case OIDC:
 			oc := OIDCConfig{
-				Type:                providerType,
-				AllowLogin:          viper.GetBool("auth." + name + ".allow_login"),
-				AllowRegister:       viper.GetBool("auth." + name + ".allow_register"),
-				IssuerURL:           viper.GetString("auth." + name + ".issuer_url"),
-				ClientID:            viper.GetString("auth." + name + ".client_id"),
-				ClientSecret:        viper.GetString("auth." + name + ".client_secret"),
-				GroupClaimName:      viper.GetString("auth." + name + ".group_claim_name"),
-				AdminGroup:          viper.GetString("auth." + name + ".admin_group"),
-				GroupTeamMapRemoval: viper.GetBool("auth." + name + ".group_team_map_removal"),
-				GroupTeamMap:        viper.GetStringMapStringSlice("auth." + name + ".group_team_map"),
+				Type:                c.Type,
+				AllowLogin:          c.AllowLogin,
+				AllowRegister:       c.AllowRegister,
+				IssuerURL:           c.IssuerURL,
+				ClientID:            c.ClientID,
+				ClientSecret:        c.ClientSecret,
+				GroupClaimName:      c.GroupClaimName,
+				AdminGroup:          c.AdminGroup,
+				GroupTeamMapRemoval: c.GroupTeamMapRemoval,
+				GroupTeamMap:        c.GroupTeamMap,
 			}
 			p, err := NewOIDCProvider(ctx, name, oc, callback)
 			if err != nil {
 				return nil, fmt.Errorf("auth.%s: %w", name, err)
 			}
 			out[name] = p
-		case string(ProviderTypeGitHub):
-			gc := GitHubConfig{
-				AllowLogin:          viper.GetBool("auth." + name + ".allow_login"),
-				AllowRegister:       viper.GetBool("auth." + name + ".allow_register"),
-				AllowGitIntegration: viper.GetBool("auth." + name + ".allow_git_integration"),
-				ClientID:            viper.GetString("auth." + name + ".client_id"),
-				ClientSecret:        viper.GetString("auth." + name + ".client_secret"),
-			}
-			out[name] = NewGitHubProvider(name, gc, callback)
-		case string(ProviderTypeBitbucket):
-			bc := BitbucketConfig{
-				AllowLogin:          viper.GetBool("auth." + name + ".allow_login"),
-				AllowRegister:       viper.GetBool("auth." + name + ".allow_register"),
-				AllowGitIntegration: viper.GetBool("auth." + name + ".allow_git_integration"),
-				ClientID:            viper.GetString("auth." + name + ".client_id"),
-				ClientSecret:        viper.GetString("auth." + name + ".client_secret"),
-			}
-			out[name] = NewBitbucketProvider(name, bc, callback)
-		case string(ProviderTypeForgejo):
-			fc := ForgejoConfig{
-				AllowLogin:          viper.GetBool("auth." + name + ".allow_login"),
-				AllowRegister:       viper.GetBool("auth." + name + ".allow_register"),
-				AllowGitIntegration: viper.GetBool("auth." + name + ".allow_git_integration"),
-				BaseURL:             viper.GetString("auth." + name + ".base_url"),
-				ClientID:            viper.GetString("auth." + name + ".client_id"),
-				ClientSecret:        viper.GetString("auth." + name + ".client_secret"),
-			}
-			p, err := NewForgejoProvider(name, fc, callback)
+		case ProviderTypeGitHub:
+			out[name] = NewGitHubProvider(name, GitHubConfig{
+				AllowLogin:          c.AllowLogin,
+				AllowRegister:       c.AllowRegister,
+				AllowGitIntegration: c.AllowGitIntegration,
+				ClientID:            c.ClientID,
+				ClientSecret:        c.ClientSecret,
+			}, callback)
+		case ProviderTypeBitbucket:
+			out[name] = NewBitbucketProvider(name, BitbucketConfig{
+				AllowLogin:          c.AllowLogin,
+				AllowRegister:       c.AllowRegister,
+				AllowGitIntegration: c.AllowGitIntegration,
+				ClientID:            c.ClientID,
+				ClientSecret:        c.ClientSecret,
+			}, callback)
+		case ProviderTypeForgejo:
+			p, err := NewForgejoProvider(name, ForgejoConfig{
+				AllowLogin:          c.AllowLogin,
+				AllowRegister:       c.AllowRegister,
+				AllowGitIntegration: c.AllowGitIntegration,
+				BaseURL:             c.BaseURL,
+				ClientID:            c.ClientID,
+				ClientSecret:        c.ClientSecret,
+			}, callback)
 			if err != nil {
 				return nil, fmt.Errorf("auth.%s: %w", name, err)
 			}
 			out[name] = p
-		case string(ProviderTypeEntra):
-			ec := EntraConfig{
-				AllowLogin:          viper.GetBool("auth." + name + ".allow_login"),
-				AllowRegister:       viper.GetBool("auth." + name + ".allow_register"),
-				TenantID:            viper.GetString("auth." + name + ".tenant_id"),
-				ClientID:            viper.GetString("auth." + name + ".client_id"),
-				ClientSecret:        viper.GetString("auth." + name + ".client_secret"),
-				GroupClaimName:      viper.GetString("auth." + name + ".group_claim_name"),
-				AdminGroup:          viper.GetString("auth." + name + ".admin_group"),
-				GroupTeamMapRemoval: viper.GetBool("auth." + name + ".group_team_map_removal"),
-				GroupTeamMap:        viper.GetStringMapStringSlice("auth." + name + ".group_team_map"),
-			}
-			p, err := NewEntraProvider(ctx, name, ec, callback)
+		case ProviderTypeEntra:
+			p, err := NewEntraProvider(ctx, name, EntraConfig{
+				AllowLogin:          c.AllowLogin,
+				AllowRegister:       c.AllowRegister,
+				TenantID:            c.TenantID,
+				ClientID:            c.ClientID,
+				ClientSecret:        c.ClientSecret,
+				GroupClaimName:      c.GroupClaimName,
+				AdminGroup:          c.AdminGroup,
+				GroupTeamMapRemoval: c.GroupTeamMapRemoval,
+				GroupTeamMap:        c.GroupTeamMap,
+			}, callback)
 			if err != nil {
 				return nil, fmt.Errorf("auth.%s: %w", name, err)
 			}
 			out[name] = p
 		default:
-			return nil, fmt.Errorf("auth.%s: unknown type %q", name, providerType)
+			return nil, fmt.Errorf("auth.%s: unknown type %q", name, c.Type)
 		}
 	}
 	return out, nil
 }
 
 // GitIntegrationConfigured reports whether a configured provider allows git
-// integration. It reads the configuration without building the providers, so
-// the migration can ask it without reaching an OIDC issuer.
-func GitIntegrationConfigured() bool {
-	for _, name := range collectProviderNames() {
-		switch ProviderType(viper.GetString("auth." + name + ".type")) {
+// integration. It builds no provider, so the migration can ask it without
+// reaching an OIDC issuer.
+func GitIntegrationConfigured(providers map[string]config.Provider) bool {
+	for _, c := range providers {
+		switch ProviderType(c.Type) {
 		case ProviderTypeGitHub, ProviderTypeBitbucket, ProviderTypeForgejo:
-			if viper.GetBool("auth." + name + ".allow_git_integration") {
+			if c.AllowGitIntegration {
 				return true
 			}
 		}
 	}
 	return false
-}
-
-func collectProviderNames() []string {
-	seen := map[string]bool{}
-	var names []string
-
-	for name, cfgAny := range viper.GetStringMap("auth") {
-		if _, ok := cfgAny.(map[string]any); !ok {
-			continue
-		}
-		if !seen[name] {
-			seen[name] = true
-			names = append(names, name)
-		}
-	}
-
-	for name := range strings.SplitSeq(viper.GetString("auth.providers"), ",") {
-		name = strings.TrimSpace(name)
-		if name == "" || seen[name] {
-			continue
-		}
-		seen[name] = true
-		names = append(names, name)
-	}
-
-	return names
 }

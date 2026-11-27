@@ -46,10 +46,6 @@ func setLimitDefaults(v *viper.Viper) {
 // minJobTimeout leaves a sync job enough time for at least one clone.
 const minJobTimeout = time.Minute
 
-func LoadLimits() (Limits, error) {
-	return loadLimits(viper.GetViper())
-}
-
 func loadLimits(v *viper.Viper) (Limits, error) {
 	var l Limits
 	var errs []error

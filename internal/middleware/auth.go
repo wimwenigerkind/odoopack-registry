@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/wimwenigerkind/odoopack-registry/internal/apitoken"
 	"github.com/wimwenigerkind/odoopack-registry/internal/auth"
+	"github.com/wimwenigerkind/odoopack-registry/internal/config"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
 	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
@@ -115,10 +116,10 @@ type TokenStore interface {
 // on 404, so an expired token would resolve a private name from a public
 // registry. For the same reason a private instance answers 401 to a request
 // without a token.
-func RegistryAuth(tokens TokenStore, mode, realm string) gin.HandlerFunc {
+func RegistryAuth(tokens TokenStore, mode config.Mode, realm string) gin.HandlerFunc {
 	requireToken := RequireToken(tokens, realm, apitoken.ScopeAddonsRead)
 	return func(c *gin.Context) {
-		if c.GetHeader("Authorization") == "" && mode != "private" {
+		if c.GetHeader("Authorization") == "" && mode != config.ModePrivate {
 			return
 		}
 		requireToken(c)

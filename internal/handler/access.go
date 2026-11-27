@@ -2,6 +2,7 @@ package handler
 
 import (
 	"github.com/gin-gonic/gin"
+	"github.com/wimwenigerkind/odoopack-registry/internal/config"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
 	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
@@ -22,7 +23,7 @@ type access struct {
 	addons *repository.AddonRepository
 	groups *repository.GroupRepository
 	users  *repository.UserRepository
-	mode   string
+	mode   config.Mode
 }
 
 var (

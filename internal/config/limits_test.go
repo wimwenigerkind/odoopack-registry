@@ -94,7 +94,7 @@ func TestLoadLimits(t *testing.T) {
 	}
 }
 
-// The env names follow from the replacer in LoadConfig.
+// The env names follow from the replacer in load.
 func TestLoadLimitsFromEnv(t *testing.T) {
 	t.Setenv("LIMITS_ZIP_MAX_SIZE", "50MiB")
 	v := viper.New()

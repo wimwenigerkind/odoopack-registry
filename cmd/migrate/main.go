@@ -1,7 +1,6 @@
 package main
 
 import (
-	"github.com/spf13/viper"
 	"github.com/wimwenigerkind/odoopack-registry/internal/bootstrap"
 	"github.com/wimwenigerkind/odoopack-registry/internal/config"
 	"github.com/wimwenigerkind/odoopack-registry/internal/database"
@@ -9,17 +8,20 @@ import (
 )
 
 func main() {
-	config.LoadConfig()
-	if err := logger.Setup(viper.GetString("log.level")); err != nil {
+	cfg, err := config.Load()
+	if err != nil {
+		bootstrap.Fatal("config", err)
+	}
+	if err := logger.Setup(cfg.Log.Level); err != nil {
 		bootstrap.Fatal("config", err)
 	}
 
-	cipher, err := bootstrap.IntegrationCipher()
+	cipher, err := bootstrap.IntegrationCipher(cfg)
 	if err != nil {
 		bootstrap.Fatal("integration encryption", err)
 	}
 
-	db, err := database.Connect(viper.GetString("database.dsn"))
+	db, err := database.Connect(cfg.Database.DSN)
 	if err != nil {
 		bootstrap.Fatal("database connect", err)
 	}

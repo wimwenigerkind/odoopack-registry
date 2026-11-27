@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/wimwenigerkind/odoopack-registry/internal/apitoken"
+	"github.com/wimwenigerkind/odoopack-registry/internal/config"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
 )
@@ -102,7 +103,7 @@ func TestRegistryAuth(t *testing.T) {
 	tests := []struct {
 		name      string
 		tokens    *fakeTokens
-		mode      string
+		mode      config.Mode
 		header    string
 		status    int
 		body      string

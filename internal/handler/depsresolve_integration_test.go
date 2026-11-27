@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/wimwenigerkind/odoopack-registry/internal/config"
 	"github.com/wimwenigerkind/odoopack-registry/internal/database"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
@@ -86,7 +87,7 @@ func seedDeps(t *testing.T, db *gorm.DB) depsFixture {
 
 // oldResolve is the resolution before REG-14, kept as the oracle: every
 // visible addon and every addon name, whatever the versions depend on.
-func oldResolve(t *testing.T, db *gorm.DB, versions []models.AddonVersion, userID *uuid.UUID, isAdmin bool, mode string) {
+func oldResolve(t *testing.T, db *gorm.DB, versions []models.AddonVersion, userID *uuid.UUID, isAdmin bool, mode config.Mode) {
 	t.Helper()
 	var visible []models.Addon
 	if err := repository.NewAddonRepository(db).VisibleQuery(userID, isAdmin, mode, repository.AddonSearch{}).Find(&visible).Error; err != nil {
@@ -108,7 +109,7 @@ func TestResolveVersionDependsMatchesFullScan(t *testing.T) {
 		name    string
 		userID  *uuid.UUID
 		isAdmin bool
-		mode    string
+		mode    config.Mode
 		want    map[string]string
 	}{
 		{name: "anonymous public", mode: "public", want: map[string]string{

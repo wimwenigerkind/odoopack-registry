@@ -30,7 +30,7 @@ type env struct {
 	engine   *gin.Engine
 }
 
-func newEnv(t *testing.T, mode string) *env {
+func newEnv(t *testing.T, mode config.Mode) *env {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	db := testdb.Open(t, database.Connect)

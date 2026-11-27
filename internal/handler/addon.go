@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/wimwenigerkind/odoopack-registry/internal/config"
 	"github.com/wimwenigerkind/odoopack-registry/internal/middleware"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
 	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
@@ -29,7 +30,7 @@ type AddonHandler struct {
 	storage      storage.Storage
 }
 
-func NewAddonHandler(addons *repository.AddonRepository, repos *repository.RepoRepository, versions *repository.AddonVersionRepository, groups *repository.GroupRepository, users *repository.UserRepository, integrations *repository.IntegrationRepository, store storage.Storage, mode string) *AddonHandler {
+func NewAddonHandler(addons *repository.AddonRepository, repos *repository.RepoRepository, versions *repository.AddonVersionRepository, groups *repository.GroupRepository, users *repository.UserRepository, integrations *repository.IntegrationRepository, store storage.Storage, mode config.Mode) *AddonHandler {
 	return &AddonHandler{access: access{addons: addons, groups: groups, users: users, mode: mode}, repos: repos, versions: versions, integrations: integrations, storage: store}
 }
 

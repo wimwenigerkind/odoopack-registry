@@ -16,6 +16,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/wimwenigerkind/odoopack-registry/internal/auth"
+	"github.com/wimwenigerkind/odoopack-registry/internal/config"
 	"github.com/wimwenigerkind/odoopack-registry/internal/git"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
 	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
@@ -32,12 +33,12 @@ type RegistryHandler struct {
 	integrations *repository.IntegrationRepository
 	authRegistry *auth.Registry
 	storage      storage.Storage
-	mode         string
+	mode         config.Mode
 	baseURL      string
 	sizeLimits   git.SizeLimits
 }
 
-func NewRegistryHandler(addons *repository.AddonRepository, groups *repository.GroupRepository, users *repository.UserRepository, integrations *repository.IntegrationRepository, authRegistry *auth.Registry, store storage.Storage, mode, baseURL string, sizeLimits git.SizeLimits) *RegistryHandler {
+func NewRegistryHandler(addons *repository.AddonRepository, groups *repository.GroupRepository, users *repository.UserRepository, integrations *repository.IntegrationRepository, authRegistry *auth.Registry, store storage.Storage, mode config.Mode, baseURL string, sizeLimits git.SizeLimits) *RegistryHandler {
 	return &RegistryHandler{
 		addons:       addons,
 		groups:       groups,

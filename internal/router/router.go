@@ -31,7 +31,7 @@ type Deps struct {
 	States       auth.StateStore
 	Sessions     auth.SessionStore
 	Limits       config.Limits
-	Mode         string
+	Mode         config.Mode
 	BaseURL      string
 	Origins      []string
 	CookieSecure bool
@@ -116,7 +116,7 @@ func New(d Deps) (*gin.Engine, error) {
 		api.DELETE("/me/identities/:id", requireAuth, authH.UnlinkIdentity)
 	}
 
-	if d.Mode == "private" {
+	if d.Mode == config.ModePrivate {
 		api.GET("/users", requireAdmin, users.List)
 		api.PATCH("/users/:id", requireAdmin, users.Update)
 

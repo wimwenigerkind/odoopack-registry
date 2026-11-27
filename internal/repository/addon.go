@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"github.com/google/uuid"
+	"github.com/wimwenigerkind/odoopack-registry/internal/config"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
 	"gorm.io/gorm"
 )
@@ -134,12 +135,12 @@ type AddonSearch struct {
 // VisibleQuery selects the addons the caller may read. mode is the instance
 // mode: a private instance shows nothing to an anonymous caller, not even
 // public addons, the same rule canReadAddon applies to a single addon.
-func (r *AddonRepository) VisibleQuery(userID *uuid.UUID, isAdmin bool, mode string, s AddonSearch) *gorm.DB {
+func (r *AddonRepository) VisibleQuery(userID *uuid.UUID, isAdmin bool, mode config.Mode, s AddonSearch) *gorm.DB {
 	db := r.db.Model(&models.Addon{}).Joins("Repo")
 
 	switch {
 	case isAdmin:
-	case userID == nil && mode == "private":
+	case userID == nil && mode == config.ModePrivate:
 		db = db.Where("FALSE")
 	case userID == nil:
 		db = db.Where("addons.visibility = ?", models.VisibilityPublic)
@@ -184,7 +185,7 @@ func (r *AddonRepository) VisibleQuery(userID *uuid.UUID, isAdmin bool, mode str
 	return db
 }
 
-func (r *AddonRepository) VisibleReadyVersions(userID *uuid.UUID, isAdmin bool, mode string) ([]string, error) {
+func (r *AddonRepository) VisibleReadyVersions(userID *uuid.UUID, isAdmin bool, mode config.Mode) ([]string, error) {
 	// VisibleQuery joins Repo, and gorm selects the joined columns too, which an
 	// IN subquery cannot take; reading only the id from it keeps one column.
 	visibleIDs := r.db.Table("(?) AS visible", r.VisibleQuery(userID, isAdmin, mode, AddonSearch{})).Select("visible.id")
@@ -198,7 +199,7 @@ func (r *AddonRepository) VisibleReadyVersions(userID *uuid.UUID, isAdmin bool, 
 	return versions, err
 }
 
-func (r *AddonRepository) ListVisibleByModule(userID *uuid.UUID, isAdmin bool, mode string, modules []string) ([]models.Addon, error) {
+func (r *AddonRepository) ListVisibleByModule(userID *uuid.UUID, isAdmin bool, mode config.Mode, modules []string) ([]models.Addon, error) {
 	var addons []models.Addon
 	err := r.VisibleQuery(userID, isAdmin, mode, AddonSearch{}).
 		Where(moduleNameSQL+" IN ?", modules).
