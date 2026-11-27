@@ -2,6 +2,7 @@ package handler
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,6 +15,7 @@ import (
 	validator "github.com/pb33f/libopenapi-validator"
 	"github.com/wimwenigerkind/odoopack-registry/internal/middleware"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
+	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
 )
 
@@ -86,10 +88,11 @@ func TestRegistryContract(t *testing.T) {
 	}
 
 	r := gin.New()
+	r.Use(middleware.RequestID(), problem.Handler(slog.New(slog.DiscardHandler)))
 	r.GET("/registry/v1/addons/*name", func(c *gin.Context) {
 		addon, ok := byName[c.Param("name")[1:]]
 		if !ok {
-			writeProblem(c, http.StatusNotFound, codeNotFound, "addon not found")
+			c.Error(problem.New(problem.NotFound, "addon not found"))
 			return
 		}
 		c.JSON(http.StatusOK, registryResponse(addon, contractBaseURL))
@@ -101,11 +104,11 @@ func TestRegistryContract(t *testing.T) {
 	r.GET("/registry/v1/zipball/:addon_id/:reference", func(c *gin.Context) {
 		switch c.Param("addon_id") + "/" + c.Param("reference") {
 		case valid + "/6b6c390a387c81ee604b602e49ca6c35646cc619":
-			writeProblem(c, http.StatusNotFound, codeNotFound, "reference not found")
+			c.Error(problem.New(problem.NotFound, "reference not found"))
 		case valid + "/0d1f2b3c4a5e6f708192a3b4c5d6e7f809182736":
-			writeProblem(c, http.StatusConflict, codeConflict, "version not ready: building")
+			c.Error(problem.New(problem.Conflict, "version not ready: building"))
 		case valid + "/deadbeef":
-			writeProblem(c, http.StatusInternalServerError, codeInternalError, "internal error")
+			c.Error(problem.New(problem.InternalError, "internal error"))
 		default:
 			zipball(c)
 		}

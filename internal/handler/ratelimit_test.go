@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 )
 
 func TestTakeSpendsTheBurstAndRefills(t *testing.T) {
@@ -60,11 +62,13 @@ func TestUserLimiterKeepsUsersApart(t *testing.T) {
 
 func TestTooManyRequestsSetsRetryAfter(t *testing.T) {
 	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(problem.LegacyHandler(slog.New(slog.DiscardHandler)))
+	r.POST("/sync", func(c *gin.Context) { c.Error(tooManyRequests(c, 1500*time.Millisecond)) })
 	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	tooManyRequests(c, 1500*time.Millisecond)
-	if w.Code != http.StatusTooManyRequests {
-		t.Errorf("status = %d, want 429", w.Code)
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/sync", nil))
+	if w.Code != http.StatusTooManyRequests || w.Body.String() != `{"error":"too many sync requests, retry later"}` {
+		t.Errorf("%d %s", w.Code, w.Body)
 	}
 	if got := w.Header().Get("Retry-After"); got != "2" {
 		t.Errorf("Retry-After = %q, want 2", got)

@@ -4,6 +4,7 @@ package handler
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/wimwenigerkind/odoopack-registry/internal/database"
 	"github.com/wimwenigerkind/odoopack-registry/internal/middleware"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
+	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
 	"github.com/wimwenigerkind/odoopack-registry/internal/testdb"
 )
@@ -55,6 +57,7 @@ func TestGroupAdmin(t *testing.T) {
 	}
 	h := NewGroupHandler(groups, users, repository.NewAddonRepository(db))
 	r := gin.New()
+	r.Use(problem.LegacyHandler(slog.New(slog.DiscardHandler)))
 	requireAdmin := middleware.RequireAdmin(sessions, users)
 	r.POST("/groups", requireAdmin, h.Create)
 	r.DELETE("/groups/:id", requireAdmin, h.Delete)

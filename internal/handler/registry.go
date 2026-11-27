@@ -18,6 +18,7 @@ import (
 	"github.com/wimwenigerkind/odoopack-registry/internal/auth"
 	"github.com/wimwenigerkind/odoopack-registry/internal/git"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
+	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
 	"github.com/wimwenigerkind/odoopack-registry/internal/storage"
 	"github.com/wimwenigerkind/odoopack-spec/digest"
@@ -56,14 +57,15 @@ func (h *RegistryHandler) Get(c *gin.Context) {
 	name := strings.TrimPrefix(c.Param("name"), "/")
 	addon, err := h.addons.GetByName(name)
 	if errors.Is(err, repository.ErrNotFound) {
-		writeProblem(c, http.StatusNotFound, codeNotFound, "addon not found")
+		c.Error(problem.New(problem.NotFound, "addon not found"))
 		return
 	}
 	if err != nil {
-		writeProblem(c, http.StatusInternalServerError, codeInternalError, "internal error")
+		c.Error(problem.Wrap(problem.InternalError, "internal error", err))
 		return
 	}
-	if !h.readable(c, addon) {
+	if err := h.readable(c, addon); err != nil {
+		c.Error(err)
 		return
 	}
 
@@ -72,19 +74,16 @@ func (h *RegistryHandler) Get(c *gin.Context) {
 	c.JSON(http.StatusOK, registryResponse(addon, h.baseURL))
 }
 
-// readable answers 404 for an addon the caller may not read and 500 when that
-// cannot be decided, and reports whether the handler may go on.
-func (h *RegistryHandler) readable(c *gin.Context, addon *models.Addon) bool {
+// readable is a 404 for an addon the caller may not read.
+func (h *RegistryHandler) readable(c *gin.Context, addon *models.Addon) error {
 	can, err := readsAddon(c, addon, h.groups, h.users, h.mode)
 	if err != nil {
-		slog.Error("permission lookup failed", "addon", addon.Name, "err", err)
-		writeProblem(c, http.StatusInternalServerError, codeInternalError, "internal error")
-		return false
+		return problem.Wrap(problem.InternalError, "internal error", fmt.Errorf("permission lookup for %s: %w", addon.Name, err))
 	}
 	if !can {
-		writeProblem(c, http.StatusNotFound, codeNotFound, "addon not found")
+		return problem.New(problem.NotFound, "addon not found")
 	}
-	return can
+	return nil
 }
 
 // registryResponse lists only the ready versions, with the depends that
@@ -127,24 +126,25 @@ func registryResponse(addon *models.Addon, baseURL string) registryapi.Addon {
 func (h *RegistryHandler) Zipball(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("addon_id"))
 	if err != nil {
-		writeProblem(c, http.StatusBadRequest, codeMalformedRequest, "invalid addon id")
+		c.Error(problem.New(problem.MalformedRequest, "invalid addon id"))
 		return
 	}
 	reference := strings.ToLower(c.Param("reference"))
 	if !referenceRe.MatchString(reference) {
-		writeProblem(c, http.StatusBadRequest, codeMalformedRequest, "invalid reference")
+		c.Error(problem.New(problem.MalformedRequest, "invalid reference"))
 		return
 	}
 	addon, err := h.addons.GetByID(id)
 	if errors.Is(err, repository.ErrNotFound) {
-		writeProblem(c, http.StatusNotFound, codeNotFound, "addon not found")
+		c.Error(problem.New(problem.NotFound, "addon not found"))
 		return
 	}
 	if err != nil {
-		writeProblem(c, http.StatusInternalServerError, codeInternalError, "internal error")
+		c.Error(problem.Wrap(problem.InternalError, "internal error", err))
 		return
 	}
-	if !h.readable(c, addon) {
+	if err := h.readable(c, addon); err != nil {
+		c.Error(err)
 		return
 	}
 
@@ -162,7 +162,7 @@ func (h *RegistryHandler) Zipball(c *gin.Context) {
 				streamZip(c, rc, addon.Name, av.Version, av.RefValue)
 				return
 			}
-			writeProblem(c, http.StatusNotFound, codeNotFound, "artifact unavailable")
+			c.Error(problem.New(problem.NotFound, "artifact unavailable"))
 			return
 		}
 	}
@@ -171,7 +171,7 @@ func (h *RegistryHandler) Zipball(c *gin.Context) {
 		if addon.Versions[i].RefValue == reference {
 			av := &addon.Versions[i]
 			if av.Status != models.StatusReady {
-				writeProblem(c, http.StatusConflict, codeConflict, fmt.Sprintf("version not ready: %s", av.Status))
+				c.Error(problem.New(problem.Conflict, fmt.Sprintf("version not ready: %s", av.Status)))
 				return
 			}
 			if rc, err := h.storage.Get(context.Background(), av.StorageKey); err == nil {
@@ -200,11 +200,11 @@ func (h *RegistryHandler) Zipball(c *gin.Context) {
 	}
 
 	if !canWriteAddon(c, addon, h.groups, h.users) {
-		writeProblem(c, http.StatusNotFound, codeNotFound, "reference not found")
+		c.Error(problem.New(problem.NotFound, "reference not found"))
 		return
 	}
 	if addon.Repo == nil {
-		writeProblem(c, http.StatusNotFound, codeNotFound, "reference not found")
+		c.Error(problem.New(problem.NotFound, "reference not found"))
 		return
 	}
 
@@ -214,7 +214,7 @@ func (h *RegistryHandler) Zipball(c *gin.Context) {
 	remote, err := auth.ResolveGitRemote(ctx, h.authRegistry, h.integrations, addon.Repo.GitURL, addon.Repo.IntegrationID)
 	if err != nil {
 		slog.Warn("on-demand rebuild: resolve git remote", "sha", reference, "err", err)
-		writeProblem(c, http.StatusNotFound, codeNotFound, "reference not found")
+		c.Error(problem.New(problem.NotFound, "reference not found"))
 		return
 	}
 
@@ -222,7 +222,7 @@ func (h *RegistryHandler) Zipball(c *gin.Context) {
 	archive, err := git.CloneAndZipAtSHA(ctx, remote.URL, remote.Env, reference, rootDir, addon.Subpath, h.sizeLimits)
 	if err != nil {
 		slog.Warn("on-demand rebuild failed", "sha", reference, "err", auth.RedactURLCredentials(err.Error()))
-		writeProblem(c, http.StatusNotFound, codeNotFound, "reference not found in git")
+		c.Error(problem.New(problem.NotFound, "reference not found in git"))
 		return
 	}
 	defer func() { _ = os.Remove(archive.ZipPath) }()
@@ -231,7 +231,7 @@ func (h *RegistryHandler) Zipball(c *gin.Context) {
 	if expected := expectedContentHash(addon.Versions, reference); expected != "" && !sameDigest(expected, gotHash) {
 		slog.Warn("on-demand rebuild hash mismatch, refusing to serve",
 			"sha", reference, "expected", expected, "got", gotHash)
-		writeProblem(c, http.StatusConflict, codeConflict, "artifact unavailable: rebuilt content does not match the published checksum")
+		c.Error(problem.New(problem.Conflict, "artifact unavailable: rebuilt content does not match the published checksum"))
 		return
 	}
 
@@ -242,7 +242,7 @@ func (h *RegistryHandler) Zipball(c *gin.Context) {
 
 	f, err := os.Open(archive.ZipPath)
 	if err != nil {
-		writeProblem(c, http.StatusInternalServerError, codeInternalError, "internal error")
+		c.Error(problem.Wrap(problem.InternalError, "internal error", err))
 		return
 	}
 	streamZip(c, f, addon.Name, "pinned", reference)

@@ -2,6 +2,7 @@ package handler
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -10,8 +11,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/wimwenigerkind/odoopack-registry/internal/auth"
-	"github.com/wimwenigerkind/odoopack-registry/internal/middleware"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
+	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
 )
 
@@ -58,31 +59,25 @@ func (h *AuthHandler) writeCookie(c *gin.Context, name, value, path string, maxA
 	c.SetCookie(name, value, maxAge, path, "", h.cookieSecure, true)
 }
 
-func internalError(c *gin.Context, op string, err error) {
-	slog.Error("auth", "op", op, "err", err)
-	c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
-}
-
-// storeError answers 503 when the session or state store cannot be reached;
-// the store has already logged the outage, so it is not logged per request.
-func storeError(c *gin.Context, op string, err error) {
+// storeError is 503 when the session or state store cannot be reached; the
+// store has already logged the outage, so it is not logged per request.
+func storeError(op string, err error) error {
 	if errors.Is(err, auth.ErrStoreUnavailable) {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "session store unavailable"})
-		return
+		return problem.New(problem.Unavailable, "session store unavailable")
 	}
-	internalError(c, op, err)
+	return internal(fmt.Errorf("%s: %w", op, err))
 }
 
 func (h *AuthHandler) Link(c *gin.Context) {
-	userID, ok := middleware.CurrentUserID(c)
-	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "not authenticated"})
+	userID, err := currentUser(c)
+	if err != nil {
+		c.Error(err)
 		return
 	}
 	providerName := c.Param("provider")
 	provider, err := h.registry.GetLogin(providerName)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "unknown provider"})
+		c.Error(problem.New(problem.NotFound, "unknown provider"))
 		return
 	}
 
@@ -98,7 +93,7 @@ func (h *AuthHandler) Link(c *gin.Context) {
 		ReturnTo: sanitizeReturnTo(c.Query("return_to")),
 		UserID:   userID.String(),
 	}, loginTTL); err != nil {
-		storeError(c, "save state", err)
+		c.Error(storeError("save state", err))
 		return
 	}
 
@@ -110,7 +105,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	providerName := c.Param("provider")
 	provider, err := h.registry.GetLogin(providerName)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "unknown provider"})
+		c.Error(problem.New(problem.NotFound, "unknown provider"))
 		return
 	}
 
@@ -124,7 +119,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		Verifier: verifier,
 		ReturnTo: sanitizeReturnTo(c.Query("return_to")),
 	}, loginTTL); err != nil {
-		storeError(c, "save state", err)
+		c.Error(storeError("save state", err))
 		return
 	}
 
@@ -138,39 +133,39 @@ func (h *AuthHandler) Callback(c *gin.Context) {
 
 	cookieState, err := c.Cookie(stateCookieName)
 	if err != nil || cookieState == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "missing state cookie"})
+		c.Error(problem.New(problem.MalformedRequest, "missing state cookie"))
 		return
 	}
 	urlState := c.Query("state")
 	if urlState == "" || cookieState != urlState {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "state mismatch"})
+		c.Error(problem.New(problem.MalformedRequest, "state mismatch"))
 		return
 	}
 	h.writeCookie(c, stateCookieName, "", statePath, -1)
 
 	if errParam := c.Query("error"); errParam != "" {
 		slog.Warn("auth callback: provider error", "provider", providerName, "error", errParam, "description", c.Query("error_description"))
-		c.JSON(http.StatusBadRequest, gin.H{"error": "authentication failed at provider"})
+		c.Error(problem.New(problem.Unauthorized, "authentication failed at provider"))
 		return
 	}
 
 	code := c.Query("code")
 	if code == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "missing code"})
+		c.Error(problem.New(problem.MalformedRequest, "missing code"))
 		return
 	}
 
 	fs, err := h.stateStore.Take(urlState)
 	if errors.Is(err, auth.ErrStoreUnavailable) {
-		storeError(c, "take state", err)
+		c.Error(storeError("take state", err))
 		return
 	}
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid or expired state"})
+		c.Error(problem.New(problem.MalformedRequest, "invalid or expired state"))
 		return
 	}
 	if fs.Provider != providerName {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "provider mismatch"})
+		c.Error(problem.New(problem.MalformedRequest, "provider mismatch"))
 		return
 	}
 
@@ -185,14 +180,14 @@ func (h *AuthHandler) Callback(c *gin.Context) {
 
 	provider, err := h.registry.GetLogin(providerName)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "unknown provider"})
+		c.Error(problem.New(problem.NotFound, "unknown provider"))
 		return
 	}
 
 	result, err := provider.ExchangeLogin(c.Request.Context(), code, fs.Verifier, fs.Nonce)
 	if err != nil {
 		slog.Warn("auth callback: exchange failed", "provider", providerName, "err", err)
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "authentication failed"})
+		c.Error(problem.New(problem.Unauthorized, "authentication failed"))
 		return
 	}
 
@@ -200,11 +195,11 @@ func (h *AuthHandler) Callback(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, errRegistrationDisabled):
-			c.JSON(http.StatusForbidden, gin.H{"error": "registration via this provider is disabled"})
+			c.Error(problem.New(problem.Forbidden, "registration via this provider is disabled"))
 		case errors.Is(err, errEmailNotVerified):
-			c.JSON(http.StatusForbidden, gin.H{"error": "email not verified by provider"})
+			c.Error(problem.New(problem.Forbidden, "email not verified by provider"))
 		default:
-			internalError(c, "find/create user", err)
+			c.Error(internal(fmt.Errorf("find or create user: %w", err)))
 		}
 		return
 	}
@@ -217,7 +212,7 @@ func (h *AuthHandler) Callback(c *gin.Context) {
 
 	sess, err := h.sessions.Create(user.ID, sessionTTL, c.GetHeader("User-Agent"), c.ClientIP())
 	if err != nil {
-		storeError(c, "create session", err)
+		c.Error(storeError("create session", err))
 		return
 	}
 	h.writeCookie(c, auth.SessionCookieName, sess.ID, sessionCookiePath, int(sessionTTL.Seconds()))
@@ -359,19 +354,19 @@ func (h *AuthHandler) syncGroups(provider auth.LoginProvider, user *models.User,
 func (h *AuthHandler) completeLink(c *gin.Context, providerName, code string, fs auth.FlowState) {
 	provider, err := h.registry.GetLogin(providerName)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "unknown provider"})
+		c.Error(problem.New(problem.NotFound, "unknown provider"))
 		return
 	}
 	userID, err := uuid.Parse(fs.UserID)
 	if err != nil || userID == uuid.Nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "missing user in state"})
+		c.Error(problem.New(problem.Unauthorized, "missing user in state"))
 		return
 	}
 
 	result, err := provider.ExchangeLogin(c.Request.Context(), code, fs.Verifier, fs.Nonce)
 	if err != nil {
 		slog.Warn("link callback: exchange failed", "provider", providerName, "err", err)
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "authentication failed"})
+		c.Error(problem.New(problem.Unauthorized, "authentication failed"))
 		return
 	}
 	subject := result.Subject
@@ -382,17 +377,17 @@ func (h *AuthHandler) completeLink(c *gin.Context, providerName, code string, fs
 			c.Redirect(http.StatusFound, linkReturnTo(fs))
 			return
 		}
-		c.JSON(http.StatusConflict, gin.H{"error": "account already linked to another user"})
+		c.Error(problem.New(problem.Conflict, "account already linked to another user"))
 		return
 	}
 	if err != nil && !errors.Is(err, repository.ErrNotFound) {
-		internalError(c, "lookup identity", err)
+		c.Error(internal(fmt.Errorf("lookup identity: %w", err)))
 		return
 	}
 
 	identity := &models.Identity{Provider: providerName, Subject: subject}
 	if err := h.users.AttachIdentity(userID, identity); err != nil {
-		internalError(c, "attach identity", err)
+		c.Error(internal(fmt.Errorf("attach identity: %w", err)))
 		return
 	}
 
@@ -407,27 +402,23 @@ func linkReturnTo(fs auth.FlowState) string {
 }
 
 func (h *AuthHandler) UnlinkIdentity(c *gin.Context) {
-	userID, ok := middleware.CurrentUserID(c)
-	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "not authenticated"})
+	userID, err := currentUser(c)
+	if err != nil {
+		c.Error(err)
 		return
 	}
-	id, err := uuid.Parse(c.Param("id"))
+	id, err := pathID(c, "id")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+		c.Error(err)
 		return
 	}
 	err = h.users.DeleteIdentity(id, userID)
 	if errors.Is(err, repository.ErrLastIdentity) {
-		c.JSON(http.StatusConflict, gin.H{"error": "cannot remove last identity"})
+		c.Error(problem.New(problem.Conflict, "cannot remove last identity"))
 		return
 	}
-	if errors.Is(err, repository.ErrNotFound) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "identity not found"})
-		return
-	}
-	if err != nil {
-		internalError(c, "delete identity", err)
+	if err := lookup(err, "identity not found"); err != nil {
+		c.Error(err)
 		return
 	}
 	c.Status(http.StatusNoContent)
@@ -436,19 +427,19 @@ func (h *AuthHandler) UnlinkIdentity(c *gin.Context) {
 func (h *AuthHandler) completeIntegration(c *gin.Context, providerName, code string, fs auth.FlowState) {
 	provider, err := h.registry.GetIntegration(providerName)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "unknown integration provider"})
+		c.Error(problem.New(problem.NotFound, "unknown integration provider"))
 		return
 	}
 	userID, err := uuid.Parse(fs.UserID)
 	if err != nil || userID == uuid.Nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "missing user in state"})
+		c.Error(problem.New(problem.Unauthorized, "missing user in state"))
 		return
 	}
 
 	accessToken, refreshToken, expiresAt, err := provider.ExchangeIntegration(c.Request.Context(), code)
 	if err != nil {
 		slog.Warn("integration callback: exchange failed", "provider", providerName, "err", err)
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "integration authorization failed"})
+		c.Error(problem.New(problem.Unauthorized, "integration authorization failed"))
 		return
 	}
 
@@ -465,7 +456,7 @@ func (h *AuthHandler) completeIntegration(c *gin.Context, providerName, code str
 			existing.RefreshToken = refreshToken
 			existing.ExpiresAt = expiresAt
 			if err := h.integrations.UpdateTokens(existing); err != nil {
-				internalError(c, "update integration", err)
+				c.Error(internal(fmt.Errorf("update integration: %w", err)))
 				return
 			}
 			returnTo := fs.ReturnTo
@@ -476,7 +467,7 @@ func (h *AuthHandler) completeIntegration(c *gin.Context, providerName, code str
 			return
 		case errors.Is(err, repository.ErrNotFound):
 		default:
-			internalError(c, "lookup integration", err)
+			c.Error(internal(fmt.Errorf("lookup integration: %w", err)))
 			return
 		}
 	}
@@ -490,7 +481,7 @@ func (h *AuthHandler) completeIntegration(c *gin.Context, providerName, code str
 		ExpiresAt:    expiresAt,
 	}
 	if err := h.integrations.Create(it); err != nil {
-		internalError(c, "save integration", err)
+		c.Error(internal(fmt.Errorf("save integration: %w", err)))
 		return
 	}
 
@@ -502,18 +493,19 @@ func (h *AuthHandler) completeIntegration(c *gin.Context, providerName, code str
 }
 
 func (h *AuthHandler) Me(c *gin.Context) {
-	userID, ok := middleware.CurrentUserID(c)
-	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "not authenticated"})
+	userID, err := currentUser(c)
+	if err != nil {
+		c.Error(err)
 		return
 	}
 	user, err := h.users.GetByID(userID)
+	// A session of a deleted user is no login.
 	if errors.Is(err, repository.ErrNotFound) {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "not authenticated"})
+		c.Error(problem.New(problem.Unauthorized, "not authenticated"))
 		return
 	}
 	if err != nil {
-		internalError(c, "get user", err)
+		c.Error(internal(err))
 		return
 	}
 	user.GravatarHash = hashEmailForGravatar(user.Email)

@@ -2,23 +2,19 @@ package handler
 
 import (
 	"encoding/json"
-	"errors"
-	"io"
 	"log/slog"
 	"net/http"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/wimwenigerkind/odoopack-registry/internal/apitoken"
 	"github.com/wimwenigerkind/odoopack-registry/internal/middleware"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
+	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
 	"github.com/wimwenigerkind/odoopack-registry/internal/worker"
 )
 
 type WebhookHandler struct {
 	addons *repository.AddonRepository
-	tokens middleware.TokenStore
 	queue  *worker.Queue
 }
 
@@ -26,8 +22,8 @@ type WebhookHandler struct {
 // and a push event with its commit list stays far below 1 MiB.
 const maxWebhookBytes = 1 << 20
 
-func NewWebhookHandler(addons *repository.AddonRepository, tokens middleware.TokenStore, queue *worker.Queue) *WebhookHandler {
-	return &WebhookHandler{addons: addons, tokens: tokens, queue: queue}
+func NewWebhookHandler(addons *repository.AddonRepository, queue *worker.Queue) *WebhookHandler {
+	return &WebhookHandler{addons: addons, queue: queue}
 }
 
 type forgejoPushPayload struct {
@@ -37,15 +33,8 @@ type forgejoPushPayload struct {
 }
 
 func (h *WebhookHandler) Forgejo(c *gin.Context) {
-	principal, ok := middleware.BearerPrincipal(c, h.tokens, time.Now())
-	if !ok || principal.Kind != middleware.PrincipalUser {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid or missing api token"})
-		return
-	}
-	if !principal.Allows(apitoken.ScopeAddonsSync) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "the token lacks the scope " + apitoken.ScopeAddonsSync})
-		return
-	}
+	// RequireToken with the addons:sync scope runs first.
+	principal, _ := middleware.CurrentPrincipal(c)
 	ownerID := principal.ID
 
 	event := c.GetHeader("X-Forgejo-Event")
@@ -57,32 +46,24 @@ func (h *WebhookHandler) Forgejo(c *gin.Context) {
 		return
 	}
 
-	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, maxWebhookBytes))
-	var tooLarge *http.MaxBytesError
-	if errors.As(err, &tooLarge) {
-		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "payload too large"})
-		return
-	}
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "could not read body"})
-		return
-	}
-
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxWebhookBytes)
 	var payload forgejoPushPayload
-	if err := json.Unmarshal(body, &payload); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid json payload"})
+	if err := json.NewDecoder(c.Request.Body).Decode(&payload); err != nil {
+		c.Error(err)
 		return
 	}
 
 	repoPath := payload.Repository.FullName
 	if repoPath == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "missing repository.full_name"})
+		c.Error(&problem.Error{Code: problem.ValidationFailed, Detail: "the request has invalid fields", Errors: []problem.FieldError{
+			{Field: "repository.full_name", Code: problem.FieldRequired, Message: "is required"},
+		}})
 		return
 	}
 
 	addons, err := h.addons.ListByOwnerAndRepoPath(ownerID, repoPath)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(internal(err))
 		return
 	}
 

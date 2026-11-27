@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"errors"
 	"net/http"
 	"slices"
 	"time"
@@ -9,7 +8,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/wimwenigerkind/odoopack-registry/internal/apitoken"
-	"github.com/wimwenigerkind/odoopack-registry/internal/middleware"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
 )
@@ -58,62 +56,58 @@ func newApiToken(userID uuid.UUID, req createTokenRequest, plain string, now tim
 }
 
 func (h *TokenHandler) Create(c *gin.Context) {
-	userID, ok := middleware.CurrentUserID(c)
-	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "not authenticated"})
+	userID, err := currentUser(c)
+	if err != nil {
+		c.Error(err)
 		return
 	}
 	var req createTokenRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if err := bindJSON(c, &req); err != nil {
+		c.Error(err)
 		return
 	}
 
 	plain, err := apitoken.Generate(apitoken.PersonalPrefix)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(internal(err))
 		return
 	}
 
 	tok := newApiToken(userID, req, plain, time.Now())
 	if err := h.tokens.Create(&tok); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(internal(err))
 		return
 	}
 	c.JSON(http.StatusCreated, createTokenResponse{ApiToken: tok, Token: plain})
 }
 
 func (h *TokenHandler) List(c *gin.Context) {
-	userID, ok := middleware.CurrentUserID(c)
-	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "not authenticated"})
+	userID, err := currentUser(c)
+	if err != nil {
+		c.Error(err)
 		return
 	}
 	tokens, err := h.tokens.ListByUser(userID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(internal(err))
 		return
 	}
 	c.JSON(http.StatusOK, tokens)
 }
 
 func (h *TokenHandler) Delete(c *gin.Context) {
-	userID, ok := middleware.CurrentUserID(c)
-	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "not authenticated"})
-		return
-	}
-	id, err := uuid.Parse(c.Param("id"))
+	userID, err := currentUser(c)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+		c.Error(err)
 		return
 	}
-	if err := h.tokens.Delete(id, userID); err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "token not found"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+	id, err := pathID(c, "id")
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	if err := lookup(h.tokens.Delete(id, userID), "token not found"); err != nil {
+		c.Error(err)
 		return
 	}
 	c.Status(http.StatusNoContent)

@@ -2,13 +2,13 @@ package handler
 
 import (
 	"math"
-	"net/http"
 	"strconv"
 	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 )
 
 // Manual syncs: a user may start syncBurst at once and then one every
@@ -67,7 +67,7 @@ func (l *userLimiter) allow(user uuid.UUID) (time.Duration, bool) {
 	return wait, ok
 }
 
-func tooManyRequests(c *gin.Context, wait time.Duration) {
+func tooManyRequests(c *gin.Context, wait time.Duration) error {
 	c.Header("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
-	c.JSON(http.StatusTooManyRequests, gin.H{"error": "too many sync requests, retry later"})
+	return problem.New(problem.TooManyRequests, "too many sync requests, retry later")
 }

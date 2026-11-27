@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/wimwenigerkind/odoopack-registry/internal/middleware"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
+	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
 	"github.com/wimwenigerkind/odoopack-registry/internal/storage"
 	"github.com/wimwenigerkind/odoopack-registry/internal/validate"
@@ -45,22 +46,13 @@ type registerAddonRequest struct {
 }
 
 func (h *AddonHandler) Get(c *gin.Context) {
-	id, err := uuid.Parse(c.Param("id"))
+	addon, err := pathAddon(c, h.addons)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
-		return
-	}
-	addon, err := h.addons.GetByID(id)
-	if errors.Is(err, repository.ErrNotFound) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "addon not found"})
-		return
-	}
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(err)
 		return
 	}
 	if !canReadAddon(c, addon, h.groups, h.users, h.mode) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "addon not found"})
+		c.Error(errAddonNotFound)
 		return
 	}
 	if addon.Repo != nil {
@@ -115,7 +107,7 @@ func (h *AddonHandler) List(c *gin.Context) {
 	page, err := paginate.Keyset[models.Addon](q, addonPaginator, ginx.Bind(c))
 	if err != nil {
 		if !ginx.Abort(c, err) {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+			c.Error(internal(err))
 		}
 		return
 	}
@@ -126,7 +118,7 @@ func (h *AddonHandler) List(c *gin.Context) {
 			ids[i] = page.Data[i].ID
 		}
 		if groupWritable, err = h.groups.AddonsUserCanWrite(uid, ids); err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+			c.Error(internal(err))
 			return
 		}
 	}
@@ -146,7 +138,7 @@ func (h *AddonHandler) List(c *gin.Context) {
 func (h *AddonHandler) ListSeries(c *gin.Context) {
 	versions, err := h.addons.VisibleReadyVersions(currentUserIDPtr(c), isCurrentUserAdmin(c, h.users), h.mode)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(internal(err))
 		return
 	}
 
@@ -193,19 +185,19 @@ func splitSeries(s string) (int, int) {
 }
 
 func (h *AddonHandler) Register(c *gin.Context) {
-	userID, ok := middleware.CurrentUserID(c)
-	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "not authenticated"})
+	userID, err := currentUser(c)
+	if err != nil {
+		c.Error(err)
 		return
 	}
 
 	var req registerAddonRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if err := bindJSON(c, &req); err != nil {
+		c.Error(err)
 		return
 	}
 	if err := validate.GitURL(c.Request.Context(), req.GitURL); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.Error(problem.New(problem.ValidationFailed, err.Error()))
 		return
 	}
 
@@ -220,12 +212,13 @@ func (h *AddonHandler) Register(c *gin.Context) {
 
 	if req.IntegrationID != nil {
 		it, err := h.integrations.GetByID(*req.IntegrationID)
-		if err != nil || it == nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "integration not found"})
+		if err := lookup(err, "integration not found"); err != nil {
+			c.Error(err)
 			return
 		}
+		// Someone else's integration looks absent, as in RepoHandler.Update.
 		if it.OwnerID != userID {
-			c.JSON(http.StatusForbidden, gin.H{"error": "integration not owned by user"})
+			c.Error(problem.New(problem.NotFound, "integration not found"))
 			return
 		}
 	}
@@ -238,11 +231,11 @@ func (h *AddonHandler) Register(c *gin.Context) {
 	}
 	created, err := h.repos.FindOrCreate(repo)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(internal(err))
 		return
 	}
 	if !created && repo.OwnerID != userID && !isCurrentUserAdmin(c, h.users) {
-		c.JSON(http.StatusConflict, gin.H{"error": "addon could not be registered"})
+		c.Error(problem.New(problem.Conflict, "addon could not be registered"))
 		return
 	}
 
@@ -254,7 +247,7 @@ func (h *AddonHandler) Register(c *gin.Context) {
 	}
 
 	if err := h.addons.Create(addon); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(internal(err))
 		return
 	}
 
@@ -263,67 +256,43 @@ func (h *AddonHandler) Register(c *gin.Context) {
 }
 
 func (h *AddonHandler) DeleteVersion(c *gin.Context) {
-	id, err := uuid.Parse(c.Param("id"))
+	addon, err := pathAddon(c, h.addons)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
-		return
-	}
-	version := c.Param("version")
-
-	addon, err := h.addons.GetByID(id)
-	if errors.Is(err, repository.ErrNotFound) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "addon not found"})
-		return
-	}
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(err)
 		return
 	}
 	if !ownsAddon(c, addon, h.users) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "addon not found"})
+		c.Error(errAddonNotFound)
 		return
 	}
 
-	av, err := h.versions.Get(addon.ID, version)
-	if errors.Is(err, repository.ErrNotFound) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "version not found"})
-		return
-	}
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+	av, err := h.versions.Get(addon.ID, c.Param("version"))
+	if err := lookup(err, "version not found"); err != nil {
+		c.Error(err)
 		return
 	}
 
 	if av.StorageKey != "" {
 		if err := h.storage.Delete(context.Background(), av.StorageKey); err != nil && !errors.Is(err, storage.ErrNotFound) {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "could not remove zipball"})
+			c.Error(problem.Wrap(problem.InternalError, "could not remove zipball", err))
 			return
 		}
 	}
 	if err := h.versions.Delete(av.ID); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(internal(err))
 		return
 	}
 	c.Status(http.StatusNoContent)
 }
 
 func (h *AddonHandler) Delete(c *gin.Context) {
-	id, err := uuid.Parse(c.Param("id"))
+	addon, err := pathAddon(c, h.addons)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
-		return
-	}
-	addon, err := h.addons.GetByID(id)
-	if errors.Is(err, repository.ErrNotFound) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "addon not found"})
-		return
-	}
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(err)
 		return
 	}
 	if !ownsAddon(c, addon, h.users) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "addon not found"})
+		c.Error(errAddonNotFound)
 		return
 	}
 
@@ -332,13 +301,13 @@ func (h *AddonHandler) Delete(c *gin.Context) {
 			continue
 		}
 		if err := h.storage.Delete(context.Background(), v.StorageKey); err != nil && !errors.Is(err, storage.ErrNotFound) {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "could not remove zipball"})
+			c.Error(problem.Wrap(problem.InternalError, "could not remove zipball", err))
 			return
 		}
 	}
 
-	if err := h.addons.Delete(id); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+	if err := h.addons.Delete(addon.ID); err != nil {
+		c.Error(internal(err))
 		return
 	}
 	c.Status(http.StatusNoContent)
@@ -351,38 +320,29 @@ type updateAddonRequest struct {
 }
 
 func (h *AddonHandler) Update(c *gin.Context) {
-	if _, ok := middleware.CurrentUserID(c); !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "not authenticated"})
+	if _, err := currentUser(c); err != nil {
+		c.Error(err)
 		return
 	}
-	id, err := uuid.Parse(c.Param("id"))
+	addon, err := pathAddon(c, h.addons)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
-		return
-	}
-	addon, err := h.addons.GetByID(id)
-	if errors.Is(err, repository.ErrNotFound) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "addon not found"})
-		return
-	}
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(err)
 		return
 	}
 	if !ownsAddon(c, addon, h.users) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "addon not found"})
+		c.Error(errAddonNotFound)
 		return
 	}
 
 	var req updateAddonRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if err := bindJSON(c, &req); err != nil {
+		c.Error(err)
 		return
 	}
 
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "name is required"})
+		c.Error(problem.New(problem.ValidationFailed, "name is required"))
 		return
 	}
 	addon.Name = name
@@ -393,55 +353,51 @@ func (h *AddonHandler) Update(c *gin.Context) {
 
 	if err := h.addons.Update(addon); err != nil {
 		if errors.Is(err, repository.ErrConflict) {
-			c.JSON(http.StatusConflict, gin.H{"error": "addon name already taken"})
+			c.Error(problem.New(problem.Conflict, "addon name already taken"))
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(internal(err))
 		return
 	}
 	c.JSON(http.StatusOK, addon)
 }
 
 func (h *AddonHandler) Readme(c *gin.Context) {
-	id, err := uuid.Parse(c.Param("id"))
+	addon, err := pathAddon(c, h.addons)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
-		return
-	}
-	version := c.Param("version")
-
-	addon, err := h.addons.GetByID(id)
-	if errors.Is(err, repository.ErrNotFound) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "addon not found"})
-		return
-	}
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(err)
 		return
 	}
 	if !canReadAddon(c, addon, h.groups, h.users, h.mode) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "addon not found"})
+		c.Error(errAddonNotFound)
 		return
 	}
 
-	av, err := h.versions.Get(addon.ID, version)
-	if errors.Is(err, repository.ErrNotFound) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "version not found"})
-		return
-	}
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+	av, err := h.versions.Get(addon.ID, c.Param("version"))
+	if err := lookup(err, "version not found"); err != nil {
+		c.Error(err)
 		return
 	}
 
 	readme, err := h.versions.GetReadme(av.ID)
 	if errors.Is(err, repository.ErrNotFound) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "no readme for this version"})
+		c.Error(problem.New(problem.NotFound, "no readme for this version"))
 		return
 	}
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(internal(err))
 		return
 	}
 	c.JSON(http.StatusOK, readme)
 }
+
+func pathAddon(c *gin.Context, addons *repository.AddonRepository) (*models.Addon, error) {
+	id, err := pathID(c, "id")
+	if err != nil {
+		return nil, err
+	}
+	addon, err := addons.GetByID(id)
+	return addon, lookup(err, "addon not found")
+}
+
+var errAddonNotFound = problem.New(problem.NotFound, "addon not found")

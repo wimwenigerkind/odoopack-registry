@@ -15,6 +15,7 @@ import (
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/spf13/viper"
+	"github.com/wimwenigerkind/odoopack-registry/internal/apitoken"
 	"github.com/wimwenigerkind/odoopack-registry/internal/auth"
 	"github.com/wimwenigerkind/odoopack-registry/internal/bootstrap"
 	"github.com/wimwenigerkind/odoopack-registry/internal/buildinfo"
@@ -24,6 +25,7 @@ import (
 	"github.com/wimwenigerkind/odoopack-registry/internal/handler"
 	"github.com/wimwenigerkind/odoopack-registry/internal/logger"
 	"github.com/wimwenigerkind/odoopack-registry/internal/middleware"
+	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
 	"github.com/wimwenigerkind/odoopack-registry/internal/worker"
 )
@@ -125,11 +127,15 @@ func main() {
 	userHandler := handler.NewUserHandler(userRepo, groupRepo)
 	tokenHandler := handler.NewTokenHandler(tokenRepo)
 	integrationHandler := handler.NewIntegrationHandler(authRegistry, stateStore, integrationRepo, cookieSecure)
-	webhookHandler := handler.NewWebhookHandler(addonRepo, tokenRepo, queue)
+	webhookHandler := handler.NewWebhookHandler(addonRepo, queue)
 
 	gin.SetMode(ginMode())
+	problem.UseJSONFieldNames()
 	r := gin.New()
-	r.Use(middleware.RequestLogger(slog.Default()), gin.Recovery())
+	r.HandleMethodNotAllowed = true
+	r.NoRoute(problem.NoRoute)
+	r.NoMethod(problem.NoMethod)
+	r.Use(middleware.RequestID(), middleware.RequestLogger(slog.Default()), problem.Recovery(slog.Default()))
 
 	origins := viper.GetStringSlice("cors.allowed_origins")
 	if len(origins) > 0 {
@@ -149,8 +155,9 @@ func main() {
 	requireAdmin := middleware.RequireAdmin(sessionStore, userRepo)
 	optionalAuth := middleware.OptionalAuth(sessionStore)
 	registryAuth := middleware.RegistryAuth(tokenRepo, mode, baseURL)
+	webhookAuth := middleware.RequireToken(tokenRepo, baseURL, apitoken.ScopeAddonsSync)
 	sameOrigin := middleware.SameOrigin(append([]string{baseURL}, origins...))
-	registerRoutes(r, mode, addonHandler, repoHandler, downloadHandler, triggerHandler, registryHandler, authHandler, groupHandler, userHandler, tokenHandler, integrationHandler, webhookHandler, requireAuth, requireAdmin, optionalAuth, registryAuth, sameOrigin)
+	registerRoutes(r, mode, addonHandler, repoHandler, downloadHandler, triggerHandler, registryHandler, authHandler, groupHandler, userHandler, tokenHandler, integrationHandler, webhookHandler, requireAuth, requireAdmin, optionalAuth, registryAuth, webhookAuth, sameOrigin)
 
 	registerHealth(r, func(ctx context.Context) error {
 		sqlDB, err := db.DB()
@@ -191,8 +198,8 @@ func main() {
 	}
 }
 
-func registerRoutes(r *gin.Engine, mode string, addons *handler.AddonHandler, repos *handler.RepoHandler, downloads *handler.DownloadHandler, triggers *handler.TriggerHandler, registry *handler.RegistryHandler, authH *handler.AuthHandler, groups *handler.GroupHandler, users *handler.UserHandler, tokens *handler.TokenHandler, integrations *handler.IntegrationHandler, webhooks *handler.WebhookHandler, requireAuth, requireAdmin, optionalAuth, registryAuth, sameOrigin gin.HandlerFunc) {
-	api := r.Group("/api/v1", sameOrigin)
+func registerRoutes(r *gin.Engine, mode string, addons *handler.AddonHandler, repos *handler.RepoHandler, downloads *handler.DownloadHandler, triggers *handler.TriggerHandler, registry *handler.RegistryHandler, authH *handler.AuthHandler, groups *handler.GroupHandler, users *handler.UserHandler, tokens *handler.TokenHandler, integrations *handler.IntegrationHandler, webhooks *handler.WebhookHandler, requireAuth, requireAdmin, optionalAuth, registryAuth, webhookAuth, sameOrigin gin.HandlerFunc) {
+	api := r.Group("/api/v1", sameOrigin, problem.LegacyHandler(slog.Default()))
 	{
 		api.GET("/me", requireAuth, authH.Me)
 		api.GET("/addons", optionalAuth, addons.List)
@@ -217,6 +224,7 @@ func registerRoutes(r *gin.Engine, mode string, addons *handler.AddonHandler, re
 
 		api.GET("/me/integrations", requireAuth, integrations.List)
 		api.DELETE("/me/integrations/:id", requireAuth, integrations.Delete)
+		api.DELETE("/me/identities/:id", requireAuth, authH.UnlinkIdentity)
 	}
 
 	if mode == "private" {
@@ -235,26 +243,25 @@ func registerRoutes(r *gin.Engine, mode string, addons *handler.AddonHandler, re
 		api.GET("/groups/:id/addons", requireAdmin, groups.ListAddons)
 	}
 
-	reg := r.Group("/registry/v1")
+	reg := r.Group("/registry/v1", problem.Handler(slog.Default()))
 	{
 		reg.GET("/addons/*name", registryAuth, registry.Get)
 		reg.GET("/zipball/:addon_id/:reference", registryAuth, registry.Zipball)
 	}
 
 	r.GET("/auth/providers", authH.ListProviders)
-	a := r.Group("/auth/:provider")
+	a := r.Group("/auth/:provider", problem.Handler(slog.Default()))
 	{
 		a.GET("/login", authH.Login)
 		a.GET("/link", requireAuth, authH.Link)
 		a.GET("/callback", authH.Callback)
 	}
 	r.POST("/auth/logout", sameOrigin, requireAuth, authH.Logout)
-	r.DELETE("/api/v1/me/identities/:id", sameOrigin, requireAuth, authH.UnlinkIdentity)
 
 	r.GET("/integrations/providers", requireAuth, integrations.ListProviders)
-	r.GET("/integrations/:provider/connect", requireAuth, integrations.Connect)
+	r.GET("/integrations/:provider/connect", problem.Handler(slog.Default()), requireAuth, integrations.Connect)
 
-	r.POST("/webhooks/forgejo", webhooks.Forgejo)
+	r.POST("/webhooks/forgejo", problem.Handler(slog.Default()), webhookAuth, webhooks.Forgejo)
 }
 
 // registerHealth leaves Redis out of readiness on purpose: it only holds

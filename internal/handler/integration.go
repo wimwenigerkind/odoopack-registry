@@ -1,14 +1,13 @@
 package handler
 
 import (
-	"errors"
 	"net/http"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/wimwenigerkind/odoopack-registry/internal/auth"
-	"github.com/wimwenigerkind/odoopack-registry/internal/middleware"
+	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
 )
 
@@ -43,15 +42,15 @@ func (h *IntegrationHandler) ListProviders(c *gin.Context) {
 }
 
 func (h *IntegrationHandler) Connect(c *gin.Context) {
-	userID, ok := middleware.CurrentUserID(c)
-	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "not authenticated"})
+	userID, err := currentUser(c)
+	if err != nil {
+		c.Error(err)
 		return
 	}
 	providerName := c.Param("provider")
 	provider, err := h.registry.GetIntegration(providerName)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "unknown integration provider"})
+		c.Error(problem.New(problem.NotFound, "unknown integration provider"))
 		return
 	}
 
@@ -62,7 +61,7 @@ func (h *IntegrationHandler) Connect(c *gin.Context) {
 		UserID:   userID.String(),
 		ReturnTo: sanitizeReturnTo(c.Query("return_to")),
 	}, loginTTL); err != nil {
-		storeError(c, "save state", err)
+		c.Error(storeError("save state", err))
 		return
 	}
 
@@ -83,14 +82,14 @@ type integrationDetail struct {
 }
 
 func (h *IntegrationHandler) List(c *gin.Context) {
-	userID, ok := middleware.CurrentUserID(c)
-	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "not authenticated"})
+	userID, err := currentUser(c)
+	if err != nil {
+		c.Error(err)
 		return
 	}
 	items, err := h.integrations.ListByOwner(userID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(internal(err))
 		return
 	}
 	out := make([]integrationDetail, len(items))
@@ -110,22 +109,18 @@ func (h *IntegrationHandler) List(c *gin.Context) {
 }
 
 func (h *IntegrationHandler) Delete(c *gin.Context) {
-	userID, ok := middleware.CurrentUserID(c)
-	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "not authenticated"})
-		return
-	}
-	id, err := uuid.Parse(c.Param("id"))
+	userID, err := currentUser(c)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+		c.Error(err)
 		return
 	}
-	if err := h.integrations.Delete(id, userID); err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "integration not found"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+	id, err := pathID(c, "id")
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	if err := lookup(h.integrations.Delete(id, userID), "integration not found"); err != nil {
+		c.Error(err)
 		return
 	}
 	c.Status(http.StatusNoContent)

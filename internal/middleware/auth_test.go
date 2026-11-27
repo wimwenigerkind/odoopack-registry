@@ -37,7 +37,7 @@ func (f *fakeTokens) TouchLastUsed(id uuid.UUID, _ time.Time) error {
 	return nil
 }
 
-func TestBearerPrincipal(t *testing.T) {
+func TestBearerToken(t *testing.T) {
 	now := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
 	past := now.Add(-time.Hour)
 	future := now.Add(time.Hour)
@@ -69,15 +69,11 @@ func TestBearerPrincipal(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			store.touched = nil
-			c, _ := gin.CreateTestContext(httptest.NewRecorder())
-			c.Request = httptest.NewRequest("GET", "/", nil)
-			c.Request.Header.Set("Authorization", tt.header)
-
-			got, ok := BearerPrincipal(c, store, now)
-			if ok != tt.ok {
+			got, err := bearerToken(tt.header, store, now)
+			if ok := err == nil; ok != tt.ok {
 				t.Fatalf("ok = %v, want %v", ok, tt.ok)
 			}
-			if ok && got.ID != userID {
+			if tt.ok && got.ID != userID {
 				t.Errorf("user = %s, want %s", got.ID, userID)
 			}
 			wantTouched := 0

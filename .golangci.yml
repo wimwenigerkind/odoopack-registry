@@ -1,6 +1,12 @@
 version: "2"
 
 linters:
+  settings:
+    errcheck:
+      exclude-functions:
+        # c.Error only collects the error for problem.Handler; the value it
+        # returns is the same error wrapped for gin.
+        - (*github.com/gin-gonic/gin.Context).Error
   exclusions:
     # npm packages may ship Go files (node_modules/flatted/golang) once the
     # frontend is installed; they are not ours to lint.

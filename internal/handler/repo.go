@@ -3,15 +3,14 @@ package handler
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/wimwenigerkind/odoopack-registry/internal/auth"
-	"github.com/wimwenigerkind/odoopack-registry/internal/middleware"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
+	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
 	"github.com/wimwenigerkind/odoopack-registry/internal/validate"
 )
@@ -30,22 +29,13 @@ func NewRepoHandler(repos *repository.RepoRepository, addons *repository.AddonRe
 }
 
 func (h *RepoHandler) Get(c *gin.Context) {
-	id, err := uuid.Parse(c.Param("id"))
+	repo, err := h.repo(c)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
-		return
-	}
-	repo, err := h.repos.GetByID(id)
-	if errors.Is(err, repository.ErrNotFound) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "repo not found"})
-		return
-	}
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(err)
 		return
 	}
 	if !canReadRepo(c, repo, repo.Addons, h.groups, h.users, h.mode) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "repo not found"})
+		c.Error(errRepoNotFound)
 		return
 	}
 
@@ -77,14 +67,14 @@ type repoResponse struct {
 }
 
 func (h *RepoHandler) ListMine(c *gin.Context) {
-	userID, ok := middleware.CurrentUserID(c)
-	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "not authenticated"})
+	userID, err := currentUser(c)
+	if err != nil {
+		c.Error(err)
 		return
 	}
 	repos, err := h.repos.ListByOwner(userID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(internal(err))
 		return
 	}
 	c.JSON(http.StatusOK, repos)
@@ -97,40 +87,31 @@ type updateRepoRequest struct {
 }
 
 func (h *RepoHandler) Update(c *gin.Context) {
-	userID, ok := middleware.CurrentUserID(c)
-	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "not authenticated"})
-		return
-	}
-	id, err := uuid.Parse(c.Param("id"))
+	userID, err := currentUser(c)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+		c.Error(err)
 		return
 	}
-	repo, err := h.repos.GetByID(id)
-	if errors.Is(err, repository.ErrNotFound) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "repo not found"})
-		return
-	}
+	repo, err := h.repo(c)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(err)
 		return
 	}
 	if !canWriteRepo(c, repo, h.users) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "repo not found"})
+		c.Error(errRepoNotFound)
 		return
 	}
 
 	var req updateRepoRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if err := bindJSON(c, &req); err != nil {
+		c.Error(err)
 		return
 	}
 
 	if req.GitURL != nil {
 		gitURL := strings.TrimSpace(*req.GitURL)
 		if err := validate.GitURL(c.Request.Context(), gitURL); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			c.Error(problem.New(problem.ValidationFailed, err.Error()))
 			return
 		}
 		if id := integrationForGitURL(repo.IntegrationID, repo.GitURL, gitURL); id != repo.IntegrationID {
@@ -143,7 +124,7 @@ func (h *RepoHandler) Update(c *gin.Context) {
 	if req.DefaultBranch != nil {
 		branch := *req.DefaultBranch
 		if branch == "" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "default_branch cannot be empty"})
+			c.Error(problem.New(problem.ValidationFailed, "default_branch cannot be empty"))
 			return
 		}
 		repo.DefaultBranch = branch
@@ -153,25 +134,21 @@ func (h *RepoHandler) Update(c *gin.Context) {
 		if bytes.Equal(bytes.TrimSpace(req.IntegrationID), []byte("null")) {
 			repo.IntegrationID = nil
 		} else {
-			var idStr string
-			if err := json.Unmarshal(req.IntegrationID, &idStr); err != nil {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "invalid integration_id"})
-				return
-			}
-			integrationID, err := uuid.Parse(idStr)
-			if err != nil {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "invalid integration_id"})
+			var integrationID uuid.UUID
+			if err := json.Unmarshal(req.IntegrationID, &integrationID); err != nil {
+				c.Error(problem.New(problem.MalformedRequest, "invalid integration_id"))
 				return
 			}
 			// Keeping the current integration needs no ownership of it.
 			if repo.IntegrationID == nil || *repo.IntegrationID != integrationID {
 				it, err := h.integrations.GetByID(integrationID)
-				if err != nil || it == nil {
-					c.JSON(http.StatusBadRequest, gin.H{"error": "integration not found"})
+				if err := lookup(err, "integration not found"); err != nil {
+					c.Error(err)
 					return
 				}
+				// Someone else's integration looks absent, like a repo one cannot read.
 				if it.OwnerID != userID {
-					c.JSON(http.StatusForbidden, gin.H{"error": "integration not owned by user"})
+					c.Error(problem.New(problem.NotFound, "integration not found"))
 					return
 				}
 				repo.IntegrationID = &integrationID
@@ -180,7 +157,7 @@ func (h *RepoHandler) Update(c *gin.Context) {
 	}
 
 	if err := h.repos.Update(repo); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(internal(err))
 		return
 	}
 	sanitizeOwner(repo.Owner)
@@ -200,45 +177,43 @@ func integrationForGitURL(integrationID *uuid.UUID, oldURL, newURL string) *uuid
 }
 
 func (h *RepoHandler) Delete(c *gin.Context) {
-	if _, ok := middleware.CurrentUserID(c); !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "not authenticated"})
+	if _, err := currentUser(c); err != nil {
+		c.Error(err)
 		return
 	}
-	id, err := uuid.Parse(c.Param("id"))
+	repo, err := h.repo(c)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
-		return
-	}
-	repo, err := h.repos.GetByID(id)
-	if errors.Is(err, repository.ErrNotFound) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "repo not found"})
-		return
-	}
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(err)
 		return
 	}
 	if !canWriteRepo(c, repo, h.users) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "repo not found"})
+		c.Error(errRepoNotFound)
 		return
 	}
 
-	count, err := h.repos.CountAddons(id)
+	count, err := h.repos.CountAddons(repo.ID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(internal(err))
 		return
 	}
 	if count > 0 {
-		c.JSON(http.StatusConflict, gin.H{"error": "repo still has addons; delete them first"})
+		c.Error(problem.New(problem.Conflict, "repo still has addons; delete them first"))
 		return
 	}
-	if err := h.repos.Delete(id); err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "repo not found"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+	if err := lookup(h.repos.Delete(repo.ID), "repo not found"); err != nil {
+		c.Error(err)
 		return
 	}
 	c.Status(http.StatusNoContent)
+}
+
+var errRepoNotFound = problem.New(problem.NotFound, "repo not found")
+
+func (h *RepoHandler) repo(c *gin.Context) (*models.Repo, error) {
+	id, err := pathID(c, "id")
+	if err != nil {
+		return nil, err
+	}
+	repo, err := h.repos.GetByID(id)
+	return repo, lookup(err, "repo not found")
 }

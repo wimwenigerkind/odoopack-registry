@@ -275,7 +275,7 @@ components:
     # ------------------------------------------------------------ errors
     Problem:
       type: object
-      description: RFC 9457 problem details, written by `problem` in `internal/handler/problem.go`.
+      description: RFC 9457 problem details, written by `internal/problem`.
       required: [type, title, status, code]
       properties:
         type:
@@ -284,18 +284,39 @@ components:
         title: { type: string, description: 'The HTTP status phrase, e.g. `Not Found`.' }
         status: { type: integer, minimum: 400, maximum: 599 }
         detail: { type: string, description: Human-readable explanation of this occurrence. }
+        instance: { type: string, description: 'The request id, also sent as `X-Request-ID`.' }
         code: { $ref: '#/components/schemas/ErrorCode' }
+        errors:
+          type: array
+          description: The invalid fields of a `validation_failed` problem.
+          items: { $ref: '#/components/schemas/FieldError' }
     ErrorCode:
       type: string
       description: The constants of `internal/problem/problem.go`; both lists change together.
       enum:
         - malformed_request
+        - validation_failed
         - not_found
+        - method_not_allowed
+        - forbidden
         - conflict
+        - payload_too_large
+        - too_many_requests
         - internal_error
         - unauthorized
         - unavailable
         - insufficient_scope
+    FieldError:
+      type: object
+      required: [field, code, message]
+      properties:
+        field: { type: string, description: 'The json path of the field, e.g. `scopes[0]`.' }
+        code: { $ref: '#/components/schemas/FieldErrorCode' }
+        message: { type: string }
+    FieldErrorCode:
+      type: string
+      description: The constants of `internal/problem/validation.go`; both lists change together.
+      enum: [required, invalid_format, too_short, too_long, too_small, too_large, too_few_items, too_many_items, duplicate, not_allowed]
 
     # ------------------------------------------------------------ names
     PackageName:

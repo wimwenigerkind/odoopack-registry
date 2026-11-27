@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
+	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
 	"gorm.io/gorm"
 )
@@ -27,17 +28,17 @@ type createGroupRequest struct {
 
 func (h *GroupHandler) Create(c *gin.Context) {
 	var req createGroupRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if err := bindJSON(c, &req); err != nil {
+		c.Error(err)
 		return
 	}
 	group := &models.Group{Name: req.Name}
 	if err := h.groups.Create(group); err != nil {
 		if errors.Is(err, gorm.ErrDuplicatedKey) {
-			c.JSON(http.StatusConflict, gin.H{"error": "a group of this name exists"})
+			c.Error(problem.New(problem.Conflict, "a group of this name exists"))
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(internal(err))
 		return
 	}
 	c.JSON(http.StatusCreated, group)
@@ -46,37 +47,34 @@ func (h *GroupHandler) Create(c *gin.Context) {
 func (h *GroupHandler) List(c *gin.Context) {
 	groups, err := h.groups.List()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(internal(err))
 		return
 	}
 	c.JSON(http.StatusOK, groups)
 }
 
 func (h *GroupHandler) Get(c *gin.Context) {
-	id, err := uuid.Parse(c.Param("id"))
+	id, err := pathID(c, "id")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+		c.Error(err)
 		return
 	}
 	group, err := h.groups.GetByID(id)
-	if errors.Is(err, repository.ErrNotFound) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "group not found"})
-		return
-	}
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+	if err := lookup(err, "group not found"); err != nil {
+		c.Error(err)
 		return
 	}
 	c.JSON(http.StatusOK, group)
 }
 
 func (h *GroupHandler) Delete(c *gin.Context) {
-	id, ok := h.group(c)
-	if !ok {
+	id, err := pathGroup(c, h.groups)
+	if err != nil {
+		c.Error(err)
 		return
 	}
 	if err := h.groups.Delete(id); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(internal(err))
 		return
 	}
 	c.Status(http.StatusNoContent)
@@ -87,50 +85,54 @@ type addMemberRequest struct {
 }
 
 func (h *GroupHandler) AddMember(c *gin.Context) {
-	groupID, ok := h.group(c)
-	if !ok {
+	groupID, err := pathGroup(c, h.groups)
+	if err != nil {
+		c.Error(err)
 		return
 	}
 	var req addMemberRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if err := bindJSON(c, &req); err != nil {
+		c.Error(err)
 		return
 	}
-	if _, err := h.users.GetByID(req.UserID); !found(c, err, "user not found") {
+	if _, err := h.users.GetByID(req.UserID); err != nil {
+		c.Error(lookup(err, "user not found"))
 		return
 	}
 	if err := h.groups.EnsureMember(groupID, req.UserID); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(internal(err))
 		return
 	}
 	c.Status(http.StatusNoContent)
 }
 
 func (h *GroupHandler) RemoveMember(c *gin.Context) {
-	groupID, ok := h.group(c)
-	if !ok {
+	groupID, err := pathGroup(c, h.groups)
+	if err != nil {
+		c.Error(err)
 		return
 	}
-	userID, err := uuid.Parse(c.Param("user_id"))
+	userID, err := pathID(c, "user_id")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid user_id"})
+		c.Error(err)
 		return
 	}
 	if err := h.groups.RemoveMember(groupID, userID); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(internal(err))
 		return
 	}
 	c.Status(http.StatusNoContent)
 }
 
 func (h *GroupHandler) ListMembers(c *gin.Context) {
-	groupID, ok := h.group(c)
-	if !ok {
+	groupID, err := pathGroup(c, h.groups)
+	if err != nil {
+		c.Error(err)
 		return
 	}
 	members, err := h.groups.ListMembers(groupID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(internal(err))
 		return
 	}
 	c.JSON(http.StatusOK, members)
@@ -142,75 +144,65 @@ type grantAddonRequest struct {
 }
 
 func (h *GroupHandler) GrantAddon(c *gin.Context) {
-	groupID, ok := h.group(c)
-	if !ok {
+	groupID, err := pathGroup(c, h.groups)
+	if err != nil {
+		c.Error(err)
 		return
 	}
 	var req grantAddonRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if err := bindJSON(c, &req); err != nil {
+		c.Error(err)
 		return
 	}
-	if _, err := h.addons.GetByID(req.AddonID); !found(c, err, "addon not found") {
+	if _, err := h.addons.GetByID(req.AddonID); err != nil {
+		c.Error(lookup(err, "addon not found"))
 		return
 	}
 	if err := h.groups.GrantAddonAccess(groupID, req.AddonID, req.Role); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(internal(err))
 		return
 	}
 	c.Status(http.StatusNoContent)
 }
 
 func (h *GroupHandler) RevokeAddon(c *gin.Context) {
-	groupID, ok := h.group(c)
-	if !ok {
+	groupID, err := pathGroup(c, h.groups)
+	if err != nil {
+		c.Error(err)
 		return
 	}
-	addonID, err := uuid.Parse(c.Param("addon_id"))
+	addonID, err := pathID(c, "addon_id")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid addon_id"})
+		c.Error(err)
 		return
 	}
 	if err := h.groups.RevokeAddonAccess(groupID, addonID); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(internal(err))
 		return
 	}
 	c.Status(http.StatusNoContent)
 }
 
 func (h *GroupHandler) ListAddons(c *gin.Context) {
-	groupID, ok := h.group(c)
-	if !ok {
+	groupID, err := pathGroup(c, h.groups)
+	if err != nil {
+		c.Error(err)
 		return
 	}
 	access, err := h.groups.ListAddonAccess(groupID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(internal(err))
 		return
 	}
 	c.JSON(http.StatusOK, access)
 }
 
-// group answers 400 or 404 itself when the :id of the path names no group.
-func (h *GroupHandler) group(c *gin.Context) (uuid.UUID, bool) {
-	id, err := uuid.Parse(c.Param("id"))
+// pathGroup returns the id of the path once it names a group.
+func pathGroup(c *gin.Context, groups *repository.GroupRepository) (uuid.UUID, error) {
+	id, err := pathID(c, "id")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
-		return uuid.Nil, false
+		return uuid.Nil, err
 	}
-	_, err = h.groups.GetByID(id)
-	return id, found(c, err, "group not found")
-}
-
-// found answers 404 or 500 for a failed lookup.
-func found(c *gin.Context, err error, notFound string) bool {
-	if errors.Is(err, repository.ErrNotFound) {
-		c.JSON(http.StatusNotFound, gin.H{"error": notFound})
-		return false
-	}
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
-		return false
-	}
-	return true
+	_, err = groups.GetByID(id)
+	return id, lookup(err, "group not found")
 }

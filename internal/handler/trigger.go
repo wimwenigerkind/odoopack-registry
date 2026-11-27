@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/wimwenigerkind/odoopack-registry/internal/middleware"
+	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
 	"github.com/wimwenigerkind/odoopack-registry/internal/worker"
 )
@@ -36,44 +36,35 @@ func NewTriggerHandler(addons *repository.AddonRepository, groups *repository.Gr
 }
 
 func (h *TriggerHandler) Sync(c *gin.Context) {
-	id, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
-		return
-	}
 	if userID, ok := middleware.CurrentUserID(c); ok {
 		if wait, ok := h.limiter.allow(userID); !ok {
-			tooManyRequests(c, wait)
+			c.Error(tooManyRequests(c, wait))
 			return
 		}
 	}
 
-	addon, err := h.addons.GetByID(id)
-	if errors.Is(err, repository.ErrNotFound) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "addon not found"})
-		return
-	}
+	addon, err := pathAddon(c, h.addons)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(err)
 		return
 	}
 	if !canWriteAddon(c, addon, h.groups, h.users) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "addon not found"})
+		c.Error(errAddonNotFound)
 		return
 	}
 
 	if addon.Repo == nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "addon has no repo"})
+		c.Error(internal(errors.New("addon has no repo")))
 		return
 	}
 	if h.interval > 0 {
 		wait, err := h.triggers.Claim(addon.ID, h.interval)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+			c.Error(internal(err))
 			return
 		}
 		if wait > 0 {
-			tooManyRequests(c, wait)
+			c.Error(tooManyRequests(c, wait))
 			return
 		}
 	}
@@ -91,7 +82,7 @@ func (h *TriggerHandler) Sync(c *gin.Context) {
 				slog.Error("release sync trigger", "addon_id", addon.ID, "error", err)
 			}
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not queue sync"})
+		c.Error(problem.Wrap(problem.InternalError, "could not queue sync", err))
 		return
 	}
 

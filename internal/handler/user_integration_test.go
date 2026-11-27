@@ -4,6 +4,7 @@ package handler
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/wimwenigerkind/odoopack-registry/internal/database"
 	"github.com/wimwenigerkind/odoopack-registry/internal/middleware"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
+	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
 	"github.com/wimwenigerkind/odoopack-registry/internal/testdb"
 )
@@ -50,6 +52,7 @@ func TestUserAdminRole(t *testing.T) {
 	}
 	h := NewUserHandler(users, groups)
 	r := gin.New()
+	r.Use(problem.LegacyHandler(slog.New(slog.DiscardHandler)))
 	requireAdmin := middleware.RequireAdmin(sessions, users)
 	r.GET("/users", requireAdmin, h.List)
 	r.PATCH("/users/:id", requireAdmin, h.Update)
@@ -61,6 +64,9 @@ func TestUserAdminRole(t *testing.T) {
 		return w
 	}
 
+	if w := call(http.MethodPatch, "/users/"+admin.ID.String(), `{"is_admin":false}`); w.Body.String() != `{"error":"you cannot take away your own admin role"}` {
+		t.Errorf("legacy body = %s", w.Body)
+	}
 	for _, tc := range []struct {
 		name, id, body string
 		status         int
@@ -68,7 +74,8 @@ func TestUserAdminRole(t *testing.T) {
 		{"drop own admin role", admin.ID.String(), `{"is_admin":false}`, http.StatusConflict},
 		{"make a member admin", member.ID.String(), `{"is_admin":true}`, http.StatusNoContent},
 		{"unknown user", uuid.NewString(), `{"is_admin":true}`, http.StatusNotFound},
-		{"no role given", member.ID.String(), `{}`, http.StatusBadRequest},
+		{"no role given", member.ID.String(), `{}`, http.StatusUnprocessableEntity},
+		{"invalid id", "acme", `{"is_admin":true}`, http.StatusBadRequest},
 	} {
 		if w := call(http.MethodPatch, "/users/"+tc.id, tc.body); w.Code != tc.status {
 			t.Errorf("%s: status = %d, want %d: %s", tc.name, w.Code, tc.status, w.Body)

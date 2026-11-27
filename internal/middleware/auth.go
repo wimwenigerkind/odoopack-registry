@@ -18,10 +18,7 @@ import (
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
 )
 
-const (
-	contextKeyPrincipal = "auth.principal"
-	contextKeySession   = "auth.session"
-)
+const contextKeyPrincipal = "auth.principal"
 
 type PrincipalKind string
 
@@ -58,16 +55,11 @@ func CurrentPrincipal(c *gin.Context) (Principal, bool) {
 
 func RequireAdmin(sessions auth.SessionStore, users *repository.UserRepository) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		sess, ok, err := loadSession(c, sessions)
-		if err != nil {
-			abortStoreUnavailable(c)
+		userID, ok := sessionUser(c, sessions)
+		if !ok {
 			return
 		}
-		if !ok || sess.UserID == uuid.Nil {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "not authenticated"})
-			return
-		}
-		user, err := users.GetByID(sess.UserID)
+		user, err := users.GetByID(userID)
 		if err != nil && !errors.Is(err, repository.ErrNotFound) {
 			slog.Error("admin lookup failed", "error", err)
 			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
@@ -75,29 +67,28 @@ func RequireAdmin(sessions auth.SessionStore, users *repository.UserRepository) 
 		}
 		if user == nil || !user.IsAdmin {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "admin required"})
-			return
 		}
-		setPrincipal(c, Principal{Kind: PrincipalUser, ID: sess.UserID, Session: true})
-		c.Set(contextKeySession, sess)
-		c.Next()
 	}
 }
 
 func RequireAuth(sessions auth.SessionStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		sess, ok, err := loadSession(c, sessions)
-		if err != nil {
-			abortStoreUnavailable(c)
-			return
-		}
-		if !ok || sess.UserID == uuid.Nil {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "not authenticated"})
-			return
-		}
-		setPrincipal(c, Principal{Kind: PrincipalUser, ID: sess.UserID, Session: true})
-		c.Set(contextKeySession, sess)
-		c.Next()
+		sessionUser(c, sessions)
 	}
+}
+
+func sessionUser(c *gin.Context, sessions auth.SessionStore) (uuid.UUID, bool) {
+	sess, ok, err := loadSession(c, sessions)
+	if err != nil {
+		abortStoreUnavailable(c)
+		return uuid.Nil, false
+	}
+	if !ok || sess.UserID == uuid.Nil {
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "not authenticated"})
+		return uuid.Nil, false
+	}
+	setPrincipal(c, Principal{Kind: PrincipalUser, ID: sess.UserID, Session: true})
+	return sess.UserID, true
 }
 
 func OptionalAuth(sessions auth.SessionStore) gin.HandlerFunc {
@@ -109,7 +100,6 @@ func OptionalAuth(sessions auth.SessionStore) gin.HandlerFunc {
 		}
 		if ok && sess.UserID != uuid.Nil {
 			setPrincipal(c, Principal{Kind: PrincipalUser, ID: sess.UserID, Session: true})
-			c.Set(contextKeySession, sess)
 		}
 		c.Next()
 	}
@@ -127,14 +117,21 @@ type TokenStore interface {
 // registry. For the same reason a private instance answers 401 to a request
 // without a token.
 func RegistryAuth(tokens TokenStore, mode, realm string) gin.HandlerFunc {
+	requireToken := RequireToken(tokens, realm, apitoken.ScopeAddonsRead)
+	return func(c *gin.Context) {
+		if c.GetHeader("Authorization") == "" && mode != "private" {
+			return
+		}
+		requireToken(c)
+	}
+}
+
+// RequireToken accepts a request only with a bearer token that has scope.
+func RequireToken(tokens TokenStore, realm, scope string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		header := c.GetHeader("Authorization")
 		if header == "" {
-			if mode == "private" {
-				abortUnauthorized(c, realm, "", "this registry needs a token")
-				return
-			}
-			c.Next()
+			abortUnauthorized(c, realm, "", "this registry needs a token")
 			return
 		}
 		principal, err := bearerToken(header, tokens, time.Now())
@@ -144,13 +141,12 @@ func RegistryAuth(tokens TokenStore, mode, realm string) gin.HandlerFunc {
 		case err != nil:
 			slog.Error("token lookup failed", "err", err)
 			c.Header("Retry-After", "5")
-			problem.Abort(c, http.StatusServiceUnavailable, problem.Unavailable, "the token cannot be checked right now")
-		case !principal.Allows(apitoken.ScopeAddonsRead):
-			c.Header("WWW-Authenticate", fmt.Sprintf("Bearer realm=%q, error=%q, scope=%q", realm, problem.InsufficientScope, apitoken.ScopeAddonsRead))
-			problem.Abort(c, http.StatusForbidden, problem.InsufficientScope, "the token lacks the scope "+apitoken.ScopeAddonsRead)
+			problem.Abort(c, problem.Unavailable, "the token cannot be checked right now")
+		case !principal.Allows(scope):
+			c.Header("WWW-Authenticate", fmt.Sprintf("Bearer realm=%q, error=%q, scope=%q", realm, problem.InsufficientScope, scope))
+			problem.Abort(c, problem.InsufficientScope, "the token lacks the scope "+scope)
 		default:
 			setPrincipal(c, principal)
-			c.Next()
 		}
 	}
 }
@@ -161,7 +157,7 @@ func abortUnauthorized(c *gin.Context, realm, bearerError, detail string) {
 		challenge += fmt.Sprintf(", error=%q", bearerError)
 	}
 	c.Header("WWW-Authenticate", challenge)
-	problem.Abort(c, http.StatusUnauthorized, problem.Unauthorized, detail)
+	problem.Abort(c, problem.Unauthorized, detail)
 }
 
 var errInvalidToken = errors.New("invalid token")
@@ -191,11 +187,6 @@ func bearerToken(header string, tokens TokenStore, now time.Time) (Principal, er
 	return Principal{Kind: PrincipalUser, ID: tok.UserID, TokenID: tok.ID, Scopes: tok.Scopes}, nil
 }
 
-func BearerPrincipal(c *gin.Context, tokens TokenStore, now time.Time) (Principal, bool) {
-	p, err := bearerToken(c.GetHeader("Authorization"), tokens, now)
-	return p, err == nil
-}
-
 // CurrentUserID is ok only when the request acts for a user.
 func CurrentUserID(c *gin.Context) (uuid.UUID, bool) {
 	p, ok := CurrentPrincipal(c)
@@ -203,15 +194,6 @@ func CurrentUserID(c *gin.Context) (uuid.UUID, bool) {
 		return uuid.Nil, false
 	}
 	return p.ID, true
-}
-
-func CurrentSession(c *gin.Context) (auth.Session, bool) {
-	raw, ok := c.Get(contextKeySession)
-	if !ok {
-		return auth.Session{}, false
-	}
-	sess, ok := raw.(auth.Session)
-	return sess, ok
 }
 
 // loadSession returns an error only when the store cannot be reached; a

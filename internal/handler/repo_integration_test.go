@@ -5,6 +5,7 @@ package handler
 import (
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/wimwenigerkind/odoopack-registry/internal/database"
 	"github.com/wimwenigerkind/odoopack-registry/internal/middleware"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
+	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
 	"github.com/wimwenigerkind/odoopack-registry/internal/testdb"
 )
@@ -54,6 +56,7 @@ func TestAdminManagesForeignRepo(t *testing.T) {
 	}
 	h := NewRepoHandler(repos, repository.NewAddonRepository(db), repository.NewGroupRepository(db), users, repository.NewIntegrationRepository(db, nil), "private")
 	r := gin.New()
+	r.Use(problem.LegacyHandler(slog.New(slog.DiscardHandler)))
 	requireAuth := middleware.RequireAuth(sessions)
 	r.PUT("/repos/:id", requireAuth, h.Update)
 	r.DELETE("/repos/:id", requireAuth, h.Delete)
@@ -76,8 +79,18 @@ func TestAdminManagesForeignRepo(t *testing.T) {
 	if saved.DefaultBranch != "develop" || saved.IntegrationID == nil || *saved.IntegrationID != integration.ID {
 		t.Errorf("saved branch %q, integration %v", saved.DefaultBranch, saved.IntegrationID)
 	}
-	if w := call(http.MethodPut, `{"integration_id":"`+other.ID.String()+`"}`); w.Code != http.StatusForbidden {
-		t.Errorf("switch to another integration of the owner: status = %d, want 403: %s", w.Code, w.Body)
+	for _, tc := range []struct {
+		name, body string
+		status     int
+	}{
+		{"switch to another integration of the owner", `{"integration_id":"` + other.ID.String() + `"}`, http.StatusNotFound},
+		{"integration id no uuid", `{"integration_id":"acme"}`, http.StatusBadRequest},
+		{"empty branch", `{"default_branch":""}`, http.StatusUnprocessableEntity},
+		{"unsupported scheme", `{"git_url":"ftp://git.acme.example/acme/addons.git"}`, http.StatusUnprocessableEntity},
+	} {
+		if w := call(http.MethodPut, tc.body); w.Code != tc.status {
+			t.Errorf("%s: status = %d, want %d: %s", tc.name, w.Code, tc.status, w.Body)
+		}
 	}
 
 	if w := call(http.MethodDelete, ""); w.Code != http.StatusNoContent {

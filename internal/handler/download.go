@@ -3,13 +3,13 @@ package handler
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
-	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
+	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
 	"github.com/wimwenigerkind/odoopack-registry/internal/storage"
 )
@@ -28,48 +28,34 @@ func NewDownloadHandler(addons *repository.AddonRepository, versions *repository
 }
 
 func (h *DownloadHandler) Zipball(c *gin.Context) {
-	id, err := uuid.Parse(c.Param("id"))
+	addon, err := pathAddon(c, h.addons)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
-		return
-	}
-	version := c.Param("version")
-
-	addon, err := h.addons.GetByID(id)
-	if errors.Is(err, repository.ErrNotFound) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "addon not found"})
-		return
-	}
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(err)
 		return
 	}
 	if !canReadAddon(c, addon, h.groups, h.users, h.mode) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "addon not found"})
+		c.Error(errAddonNotFound)
 		return
 	}
 
+	version := c.Param("version")
 	av, err := h.versions.Get(addon.ID, version)
-	if errors.Is(err, repository.ErrNotFound) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "version not found"})
-		return
-	}
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+	if err := lookup(err, "version not found"); err != nil {
+		c.Error(err)
 		return
 	}
 	if av.Status != models.StatusReady {
-		c.JSON(http.StatusConflict, gin.H{"error": "version not ready", "status": av.Status})
+		c.Error(problem.New(problem.Conflict, fmt.Sprintf("version not ready: %s", av.Status)))
 		return
 	}
 
 	rc, err := h.storage.Get(context.Background(), av.StorageKey)
 	if errors.Is(err, storage.ErrNotFound) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "zipball missing from storage"})
+		c.Error(problem.New(problem.NotFound, "zipball missing from storage"))
 		return
 	}
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.Error(internal(err))
 		return
 	}
 	defer func() { _ = rc.Close() }()
