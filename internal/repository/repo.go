@@ -80,8 +80,8 @@ func (r *RepoRepository) Update(repo *models.Repo) error {
 	}).Error
 }
 
-func (r *RepoRepository) Delete(id, ownerID uuid.UUID) error {
-	res := r.db.Where("id = ? AND owner_id = ?", id, ownerID).Delete(&models.Repo{})
+func (r *RepoRepository) Delete(id uuid.UUID) error {
+	res := r.db.Where("id = ?", id).Delete(&models.Repo{})
 	if res.Error != nil {
 		return res.Error
 	}

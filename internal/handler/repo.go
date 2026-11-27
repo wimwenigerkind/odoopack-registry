@@ -197,8 +197,7 @@ func integrationForGitURL(integrationID *uuid.UUID, oldURL, newURL string) *uuid
 }
 
 func (h *RepoHandler) Delete(c *gin.Context) {
-	userID, ok := middleware.CurrentUserID(c)
-	if !ok {
+	if _, ok := middleware.CurrentUserID(c); !ok {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "not authenticated"})
 		return
 	}
@@ -230,7 +229,11 @@ func (h *RepoHandler) Delete(c *gin.Context) {
 		c.JSON(http.StatusConflict, gin.H{"error": "repo still has addons; delete them first"})
 		return
 	}
-	if err := h.repos.Delete(id, userID); err != nil {
+	if err := h.repos.Delete(id); err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "repo not found"})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
 		return
 	}
