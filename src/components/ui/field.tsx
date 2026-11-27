@@ -1,34 +1,6 @@
 import { forwardRef } from "react"
-import type {
-  InputHTMLAttributes,
-  ReactNode,
-  SelectHTMLAttributes,
-  TextareaHTMLAttributes,
-} from "react"
+import type { ReactNode, SelectHTMLAttributes } from "react"
 import { cn } from "@/lib/utils"
-
-const controlBase =
-  "w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
-
-export const Input = forwardRef<
-  HTMLInputElement,
-  InputHTMLAttributes<HTMLInputElement>
->(({ className, ...props }, ref) => (
-  <input ref={ref} className={cn(controlBase, className)} {...props} />
-))
-Input.displayName = "Input"
-
-export const Textarea = forwardRef<
-  HTMLTextAreaElement,
-  TextareaHTMLAttributes<HTMLTextAreaElement>
->(({ className, ...props }, ref) => (
-  <textarea
-    ref={ref}
-    className={cn(controlBase, "min-h-24", className)}
-    {...props}
-  />
-))
-Textarea.displayName = "Textarea"
 
 export const Select = forwardRef<
   HTMLSelectElement,
@@ -36,7 +8,7 @@ export const Select = forwardRef<
 >(({ className, ...props }, ref) => (
   <select
     ref={ref}
-    className={cn(controlBase, "cursor-pointer", className)}
+    className={cn("h-8 w-full cursor-pointer rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 dark:bg-input/30", className)}
     {...props}
   />
 ))

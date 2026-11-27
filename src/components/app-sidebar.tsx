@@ -107,14 +107,12 @@ export function AppSidebar() {
                   return (
                     <SidebarMenuItem key={item.to}>
                       <SidebarMenuButton
-                        asChild
+                        render={<Link to={item.to} />}
                         isActive={active}
                         tooltip={item.title}
                       >
-                        <Link to={item.to}>
-                          <item.icon className="size-4" />
-                          <span>{item.title}</span>
-                        </Link>
+                        <item.icon className="size-4" />
+                        <span>{item.title}</span>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
                   )

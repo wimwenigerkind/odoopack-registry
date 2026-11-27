@@ -5,7 +5,7 @@ import { SidebarInset, SidebarProvider, TooltipProvider } from "@/components/ui"
 
 export default function RootLayout() {
   return (
-    <TooltipProvider delayDuration={0}>
+    <TooltipProvider>
       <SidebarProvider className="h-svh overflow-hidden">
         <AppSidebar />
         <SidebarInset className="min-h-0 overflow-hidden">

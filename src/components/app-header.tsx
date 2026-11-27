@@ -7,6 +7,7 @@ import {
   buttonVariants,
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -51,31 +52,27 @@ function UserMenu() {
   const displayName = user.username || user.email || "Account"
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          className="shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          aria-label="Account menu"
-        >
-          <Avatar hash={user.gravatar_hash} size={32} />
-        </button>
+      <DropdownMenuTrigger
+        className="shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        aria-label="Account menu"
+      >
+        <Avatar hash={user.gravatar_hash} size={32} />
       </DropdownMenuTrigger>
-      <DropdownMenuContent>
-        <DropdownMenuLabel>{displayName}</DropdownMenuLabel>
+      <DropdownMenuContent align="end" className="min-w-44">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{displayName}</DropdownMenuLabel>
+        </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <Link to="/profile">
-            <User className="size-4" /> Profile
-          </Link>
+        <DropdownMenuItem render={<Link to="/profile" />}>
+          <User /> Profile
         </DropdownMenuItem>
         {user.is_admin && (
-          <DropdownMenuItem asChild>
-            <Link to="/admin/users">
-              <Shield className="size-4" /> Administration
-            </Link>
+          <DropdownMenuItem render={<Link to="/admin/users" />}>
+            <Shield /> Administration
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => logout.mutate()}>
+        <DropdownMenuItem onClick={() => logout.mutate()}>
           <LogOut className="size-4" /> Logout
         </DropdownMenuItem>
       </DropdownMenuContent>
