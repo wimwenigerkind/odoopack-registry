@@ -49,7 +49,8 @@ export function AppSidebar() {
           title: "Addons",
           to: "/",
           icon: LibraryBig,
-          match: (p) => p === "/" || p.startsWith("/addons"),
+          match: (p) =>
+            p === "/" || (startsWith("/addons")(p) && p !== "/addons/new"),
         },
       ],
     },
