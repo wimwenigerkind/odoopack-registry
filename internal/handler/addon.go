@@ -247,6 +247,10 @@ func (h *AddonHandler) Register(c *gin.Context) {
 	}
 
 	if err := h.addons.Create(addon); err != nil {
+		if errors.Is(err, repository.ErrConflict) {
+			c.Error(problem.New(problem.Conflict, "addon name already taken"))
+			return
+		}
 		c.Error(internal(err))
 		return
 	}

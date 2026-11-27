@@ -20,7 +20,11 @@ func NewAddonRepository(db *gorm.DB) *AddonRepository {
 }
 
 func (r *AddonRepository) Create(addon *models.Addon) error {
-	return r.db.Create(addon).Error
+	err := r.db.Create(addon).Error
+	if errors.Is(err, gorm.ErrDuplicatedKey) {
+		return ErrConflict
+	}
+	return err
 }
 
 func (r *AddonRepository) Update(addon *models.Addon) error {

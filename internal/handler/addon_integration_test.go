@@ -87,6 +87,7 @@ func TestAddonErrors(t *testing.T) {
 		{"version without readme", http.MethodGet, addonPath + "/versions/19.0.1.0.0/readme", "", 404, "no readme for this version"},
 		{"delete unknown version", http.MethodDelete, addonPath + "/versions/19.0.9.0.0", "", 404, "version not found"},
 		{"register without git url", http.MethodPost, "/addons", `{"name":"acme_mrp"}`, 422, "git_url is required"},
+		{"register a taken name", http.MethodPost, "/addons", `{"name":"acme_stock","git_url":"https://93.184.215.14/acme/addons.git"}`, 409, "addon name already taken"},
 		{"register with ftp", http.MethodPost, "/addons", `{"name":"acme_mrp","git_url":"ftp://git.acme.example/acme/addons.git"}`, 422, ""},
 	} {
 		w := call(tc.method, tc.path, tc.body)
