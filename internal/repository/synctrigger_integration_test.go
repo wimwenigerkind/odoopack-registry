@@ -69,6 +69,13 @@ func TestSyncTriggerClaimAllowsOnePerInterval(t *testing.T) {
 		t.Fatalf("after the interval: wait = %s, err = %v, want allowed", wait, err)
 	}
 
+	if err := triggers.Release(addon.ID); err != nil {
+		t.Fatal(err)
+	}
+	if wait, err := triggers.Claim(addon.ID, time.Minute); err != nil || wait != 0 {
+		t.Fatalf("after a release: wait = %s, err = %v, want allowed", wait, err)
+	}
+
 	repos := repository.NewAddonRepository(db)
 	if err := repos.Delete(addon.ID); err != nil {
 		t.Fatal(err)

@@ -2,6 +2,7 @@ package handler
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -85,6 +86,11 @@ func (h *TriggerHandler) Sync(c *gin.Context) {
 		Trigger:       "manual",
 		IntegrationID: addon.Repo.IntegrationID,
 	}); err != nil {
+		if h.interval > 0 {
+			if err := h.triggers.Release(addon.ID); err != nil {
+				slog.Error("release sync trigger", "addon_id", addon.ID, "error", err)
+			}
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not queue sync"})
 		return
 	}

@@ -41,3 +41,8 @@ FROM sync_triggers WHERE addon_id = ?`, secs, addonID).Scan(&wait).Error
 	// The window can close between the two statements.
 	return max(time.Duration(wait*float64(time.Second)), time.Second), nil
 }
+
+// Release gives the window back after a claimed sync could not be queued.
+func (r *SyncTriggerRepository) Release(addonID uuid.UUID) error {
+	return r.db.Exec("DELETE FROM sync_triggers WHERE addon_id = ?", addonID).Error
+}
