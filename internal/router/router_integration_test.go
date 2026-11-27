@@ -125,3 +125,51 @@ func TestTokenFieldErrors(t *testing.T) {
 		t.Errorf("%d %s, want 422 with %+v", w.Code, w.Body, want)
 	}
 }
+
+// An update answers like a read, so the client can render it as it is.
+func TestUpdateAnswersTheResource(t *testing.T) {
+	e := newEnv(t, "private")
+	owner, cookie := e.login("acme-owner", false)
+	first := models.OAuthIntegration{Provider: "github", OwnerID: owner.ID, AccountName: "acme", AccessToken: "gho_one"}
+	second := models.OAuthIntegration{Provider: "github", OwnerID: owner.ID, AccountName: "acme-ci", AccessToken: "gho_two"}
+	for _, it := range []*models.OAuthIntegration{&first, &second} {
+		if err := e.db.Create(it).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	repo := models.Repo{GitURL: "https://github.com/acme/addons.git", OwnerID: owner.ID, IntegrationID: &first.ID}
+	if err := e.db.Create(&repo).Error; err != nil {
+		t.Fatal(err)
+	}
+	addon := models.Addon{Name: "acme_sale", RepoID: repo.ID}
+	if err := e.db.Create(&addon).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	w := e.do(http.MethodPut, "/api/v1/addons/"+addon.ID.String(), `{"name":"acme_sale_extra"}`, cookie)
+	var gotAddon struct {
+		Name      string `json:"name"`
+		CanWrite  bool   `json:"can_write"`
+		CanManage bool   `json:"can_manage"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &gotAddon); err != nil {
+		t.Fatalf("%v: %s", err, w.Body)
+	}
+	if w.Code != http.StatusOK || gotAddon.Name != "acme_sale_extra" || !gotAddon.CanWrite || !gotAddon.CanManage {
+		t.Errorf("addon update: %d %s", w.Code, w.Body)
+	}
+
+	w = e.do(http.MethodPut, "/api/v1/repos/"+repo.ID.String(), `{"integration_id":"`+second.ID.String()+`"}`, cookie)
+	var gotRepo struct {
+		CanManage   bool `json:"can_manage"`
+		Integration struct {
+			AccountName string `json:"account_name"`
+		} `json:"integration"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &gotRepo); err != nil {
+		t.Fatalf("%v: %s", err, w.Body)
+	}
+	if w.Code != http.StatusOK || !gotRepo.CanManage || gotRepo.Integration.AccountName != "acme-ci" {
+		t.Errorf("repo update: %d %s", w.Code, w.Body)
+	}
+}

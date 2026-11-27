@@ -49,6 +49,11 @@ func (h *AddonHandler) Get(c *gin.Context) {
 		c.Error(err)
 		return
 	}
+	h.respond(c, addon)
+}
+
+// respond answers with the addon as the caller may see it.
+func (h *AddonHandler) respond(c *gin.Context, addon *models.Addon) {
 	if addon.Repo != nil {
 		sanitizeOwner(addon.Repo.Owner)
 	}
@@ -377,7 +382,12 @@ func (h *AddonHandler) Update(c *gin.Context) {
 		c.Error(internal(err))
 		return
 	}
-	c.JSON(http.StatusOK, addon)
+	addon, err = h.addons.GetByID(addon.ID)
+	if err := lookup(err, "addon not found"); err != nil {
+		c.Error(err)
+		return
+	}
+	h.respond(c, addon)
 }
 
 func (h *AddonHandler) Readme(c *gin.Context) {

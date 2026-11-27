@@ -32,7 +32,11 @@ func (h *RepoHandler) Get(c *gin.Context) {
 		c.Error(err)
 		return
 	}
+	h.respond(c, repo)
+}
 
+// respond answers with the repo as the caller may see it.
+func (h *RepoHandler) respond(c *gin.Context, repo *models.Repo) {
 	readable := make([]models.Addon, 0, len(repo.Addons))
 	for i := range repo.Addons {
 		addon := repo.Addons[i]
@@ -159,8 +163,13 @@ func (h *RepoHandler) Update(c *gin.Context) {
 		c.Error(internal(err))
 		return
 	}
-	sanitizeOwner(repo.Owner)
-	c.JSON(http.StatusOK, repo)
+	// The preloads still show the integration before the update.
+	repo, err = h.repos.GetByID(repo.ID)
+	if err := lookup(err, "repo not found"); err != nil {
+		c.Error(err)
+		return
+	}
+	h.respond(c, repo)
 }
 
 // integrationForGitURL drops the integration when the git URL moves to
