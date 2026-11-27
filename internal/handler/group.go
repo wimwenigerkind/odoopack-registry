@@ -13,10 +13,12 @@ import (
 
 type GroupHandler struct {
 	groups *repository.GroupRepository
+	users  *repository.UserRepository
+	addons *repository.AddonRepository
 }
 
-func NewGroupHandler(groups *repository.GroupRepository) *GroupHandler {
-	return &GroupHandler{groups: groups}
+func NewGroupHandler(groups *repository.GroupRepository, users *repository.UserRepository, addons *repository.AddonRepository) *GroupHandler {
+	return &GroupHandler{groups: groups, users: users, addons: addons}
 }
 
 type createGroupRequest struct {
@@ -69,9 +71,8 @@ func (h *GroupHandler) Get(c *gin.Context) {
 }
 
 func (h *GroupHandler) Delete(c *gin.Context) {
-	id, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+	id, ok := h.group(c)
+	if !ok {
 		return
 	}
 	if err := h.groups.Delete(id); err != nil {
@@ -86,14 +87,16 @@ type addMemberRequest struct {
 }
 
 func (h *GroupHandler) AddMember(c *gin.Context) {
-	groupID, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+	groupID, ok := h.group(c)
+	if !ok {
 		return
 	}
 	var req addMemberRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if _, err := h.users.GetByID(req.UserID); !found(c, err, "user not found") {
 		return
 	}
 	if err := h.groups.EnsureMember(groupID, req.UserID); err != nil {
@@ -104,9 +107,8 @@ func (h *GroupHandler) AddMember(c *gin.Context) {
 }
 
 func (h *GroupHandler) RemoveMember(c *gin.Context) {
-	groupID, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+	groupID, ok := h.group(c)
+	if !ok {
 		return
 	}
 	userID, err := uuid.Parse(c.Param("user_id"))
@@ -122,9 +124,8 @@ func (h *GroupHandler) RemoveMember(c *gin.Context) {
 }
 
 func (h *GroupHandler) ListMembers(c *gin.Context) {
-	groupID, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+	groupID, ok := h.group(c)
+	if !ok {
 		return
 	}
 	members, err := h.groups.ListMembers(groupID)
@@ -141,14 +142,16 @@ type grantAddonRequest struct {
 }
 
 func (h *GroupHandler) GrantAddon(c *gin.Context) {
-	groupID, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+	groupID, ok := h.group(c)
+	if !ok {
 		return
 	}
 	var req grantAddonRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if _, err := h.addons.GetByID(req.AddonID); !found(c, err, "addon not found") {
 		return
 	}
 	if err := h.groups.GrantAddonAccess(groupID, req.AddonID, req.Role); err != nil {
@@ -159,9 +162,8 @@ func (h *GroupHandler) GrantAddon(c *gin.Context) {
 }
 
 func (h *GroupHandler) RevokeAddon(c *gin.Context) {
-	groupID, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+	groupID, ok := h.group(c)
+	if !ok {
 		return
 	}
 	addonID, err := uuid.Parse(c.Param("addon_id"))
@@ -177,9 +179,8 @@ func (h *GroupHandler) RevokeAddon(c *gin.Context) {
 }
 
 func (h *GroupHandler) ListAddons(c *gin.Context) {
-	groupID, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+	groupID, ok := h.group(c)
+	if !ok {
 		return
 	}
 	access, err := h.groups.ListAddonAccess(groupID)
@@ -188,4 +189,28 @@ func (h *GroupHandler) ListAddons(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, access)
+}
+
+// group answers 400 or 404 itself when the :id of the path names no group.
+func (h *GroupHandler) group(c *gin.Context) (uuid.UUID, bool) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+		return uuid.Nil, false
+	}
+	_, err = h.groups.GetByID(id)
+	return id, found(c, err, "group not found")
+}
+
+// found answers 404 or 500 for a failed lookup.
+func found(c *gin.Context, err error, notFound string) bool {
+	if errors.Is(err, repository.ErrNotFound) {
+		c.JSON(http.StatusNotFound, gin.H{"error": notFound})
+		return false
+	}
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		return false
+	}
+	return true
 }

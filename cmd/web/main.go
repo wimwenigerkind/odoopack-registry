@@ -121,7 +121,7 @@ func main() {
 		slog.Warn("auth.cookie_secure is false although base_url is https: session cookies are sent over plain http too")
 	}
 	authHandler := handler.NewAuthHandler(authRegistry, stateStore, sessionStore, userRepo, groupRepo, integrationRepo, cookieSecure)
-	groupHandler := handler.NewGroupHandler(groupRepo)
+	groupHandler := handler.NewGroupHandler(groupRepo, userRepo, addonRepo)
 	userHandler := handler.NewUserHandler(userRepo, groupRepo)
 	tokenHandler := handler.NewTokenHandler(tokenRepo)
 	integrationHandler := handler.NewIntegrationHandler(authRegistry, stateStore, integrationRepo, cookieSecure)
