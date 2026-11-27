@@ -1,4 +1,3 @@
-// Package buildinfo holds the release the binaries were built from.
 package buildinfo
 
 // Version is set at build time through

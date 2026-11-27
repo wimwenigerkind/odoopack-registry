@@ -96,12 +96,6 @@ func (r *AddonRepository) Delete(id uuid.UUID) error {
 	})
 }
 
-func (r *AddonRepository) ListByRepo(repoID uuid.UUID) ([]models.Addon, error) {
-	var addons []models.Addon
-	err := r.db.Where("repo_id = ?", repoID).Order("name").Find(&addons).Error
-	return addons, err
-}
-
 func (r *AddonRepository) ListByOwnerAndRepoPath(ownerID uuid.UUID, repoPath string) ([]models.Addon, error) {
 	var addons []models.Addon
 	pattern := "%" + repoPath + "%"

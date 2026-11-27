@@ -1,5 +1,3 @@
-// Package apitoken holds what is done with a plain API token: generating it,
-// hashing it for storage and lookup, and the parts that may be shown again.
 package apitoken
 
 import (

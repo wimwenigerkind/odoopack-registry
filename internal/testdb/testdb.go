@@ -1,8 +1,5 @@
 //go:build integration
 
-// Package testdb gives every integration test a schema of its own in the
-// Postgres database in TEST_DATABASE_DSN, so tests neither see each other's
-// rows nor depend on what an earlier run left behind.
 package testdb
 
 import (

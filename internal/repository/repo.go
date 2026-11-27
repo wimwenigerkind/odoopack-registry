@@ -17,10 +17,6 @@ func NewRepoRepository(db *gorm.DB) *RepoRepository {
 	return &RepoRepository{db: db}
 }
 
-func (r *RepoRepository) Create(repo *models.Repo) error {
-	return r.db.Create(repo).Error
-}
-
 func (r *RepoRepository) FindOrCreate(repo *models.Repo) (bool, error) {
 	res := r.db.Clauses(clause.OnConflict{DoNothing: true}).Create(repo)
 	if res.Error != nil {
@@ -40,18 +36,6 @@ func (r *RepoRepository) FindOrCreate(repo *models.Repo) (bool, error) {
 func (r *RepoRepository) GetByID(id uuid.UUID) (*models.Repo, error) {
 	var repo models.Repo
 	err := r.db.Preload("Owner").Preload("Integration", withoutTokens).Preload("Addons").Where("id = ?", id).First(&repo).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &repo, nil
-}
-
-func (r *RepoRepository) GetByGitURL(gitURL string) (*models.Repo, error) {
-	var repo models.Repo
-	err := r.db.Where("git_url = ?", gitURL).First(&repo).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrNotFound
 	}

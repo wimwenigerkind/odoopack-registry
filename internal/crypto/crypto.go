@@ -1,6 +1,3 @@
-// Package crypto seals integration credentials with AES-GCM. The key never
-// leaves the process and is read from the configuration, so it is neither in
-// the source nor in the database.
 package crypto
 
 import (
