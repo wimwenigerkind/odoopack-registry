@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -104,4 +105,23 @@ func detail(t *testing.T, w *httptest.ResponseRecorder) string {
 		t.Fatalf("%v: %s", err, w.Body)
 	}
 	return p.Detail
+}
+
+func TestTokenFieldErrors(t *testing.T) {
+	e := newEnv(t, "private")
+	_, cookie := e.login("acme-dev", false)
+	w := e.do(http.MethodPost, "/api/v1/me/tokens", `{"name":"ci","scopes":["addons:read","addons:write"],"expires_in_days":366}`, cookie)
+	var body struct {
+		Errors []problem.FieldError `json:"errors"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	want := []problem.FieldError{
+		{Field: "scopes[1]", Code: problem.FieldNotAllowed, Message: "is not an allowed value"},
+		{Field: "expires_in_days", Code: problem.FieldTooLarge, Message: "must be at most 365"},
+	}
+	if w.Code != http.StatusUnprocessableEntity || !slices.Equal(body.Errors, want) {
+		t.Errorf("%d %s, want 422 with %+v", w.Code, w.Body, want)
+	}
 }

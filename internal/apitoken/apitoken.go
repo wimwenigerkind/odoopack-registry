@@ -17,6 +17,8 @@ const (
 	ScopeAddonsSync = "addons:sync"
 )
 
+var Scopes = []string{ScopeAddonsRead, ScopeAddonsSync}
+
 const (
 	DefaultLifetimeDays = 90
 	MaxLifetimeDays     = 365

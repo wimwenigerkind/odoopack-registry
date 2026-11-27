@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"fmt"
 	"net/http"
 	"slices"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/wimwenigerkind/odoopack-registry/internal/apitoken"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
+	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
 )
 
@@ -25,8 +27,25 @@ func NewTokenHandler(tokens *repository.APITokenRepository) *TokenHandler {
 // one does not stay valid for good.
 type createTokenRequest struct {
 	Name          string   `json:"name" binding:"required"`
-	Scopes        []string `json:"scopes" binding:"required,min=1,dive,oneof=addons:read addons:sync"`
-	ExpiresInDays int      `json:"expires_in_days" binding:"omitempty,min=1,max=365"`
+	Scopes        []string `json:"scopes" binding:"required,min=1"`
+	ExpiresInDays int      `json:"expires_in_days" binding:"omitempty,min=1"`
+}
+
+// check covers what a binding tag cannot take from apitoken.
+func (r createTokenRequest) check() error {
+	var fields []problem.FieldError
+	for i, scope := range r.Scopes {
+		if !slices.Contains(apitoken.Scopes, scope) {
+			fields = append(fields, problem.FieldError{Field: fmt.Sprintf("scopes[%d]", i), Code: problem.FieldNotAllowed, Message: "is not an allowed value"})
+		}
+	}
+	if r.ExpiresInDays > apitoken.MaxLifetimeDays {
+		fields = append(fields, problem.FieldError{Field: "expires_in_days", Code: problem.FieldTooLarge, Message: fmt.Sprintf("must be at most %d", apitoken.MaxLifetimeDays)})
+	}
+	if len(fields) > 0 {
+		return &problem.Error{Code: problem.ValidationFailed, Detail: "the request has invalid fields", Errors: fields}
+	}
+	return nil
 }
 
 // createTokenResponse is the only response that carries the plain token.
@@ -66,7 +85,10 @@ func (h *TokenHandler) Create(c *gin.Context) {
 		c.Error(err)
 		return
 	}
-
+	if err := req.check(); err != nil {
+		c.Error(err)
+		return
+	}
 	plain, err := apitoken.Generate(apitoken.PersonalPrefix)
 	if err != nil {
 		c.Error(internal(err))

@@ -62,6 +62,9 @@ func TestCreateTokenRequestValidation(t *testing.T) {
 			t.Fatal(err)
 		}
 		err := binding.Validator.ValidateStruct(&req)
+		if err == nil {
+			err = req.check()
+		}
 		if (err == nil) != tt.ok {
 			t.Errorf("%s: err = %v, want ok = %v", tt.body, err, tt.ok)
 		}
