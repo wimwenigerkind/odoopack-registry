@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -59,14 +58,14 @@ func RequireAdmin(sessions auth.SessionStore, users *repository.UserRepository) 
 		if !ok {
 			return
 		}
-		user, err := users.GetByID(userID)
+		admin, err := users.IsAdmin(userID)
 		if err != nil && !errors.Is(err, repository.ErrNotFound) {
 			slog.Error("admin lookup failed", "error", err)
-			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+			problem.Abort(c, problem.InternalError, "internal error")
 			return
 		}
-		if user == nil || !user.IsAdmin {
-			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "admin required"})
+		if !admin {
+			problem.Abort(c, problem.Forbidden, "admin required")
 		}
 	}
 }
@@ -84,7 +83,7 @@ func sessionUser(c *gin.Context, sessions auth.SessionStore) (uuid.UUID, bool) {
 		return uuid.Nil, false
 	}
 	if !ok || sess.UserID == uuid.Nil {
-		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "not authenticated"})
+		problem.Abort(c, problem.Unauthorized, "not authenticated")
 		return uuid.Nil, false
 	}
 	setPrincipal(c, Principal{Kind: PrincipalUser, ID: sess.UserID, Session: true})
@@ -216,5 +215,5 @@ func loadSession(c *gin.Context, sessions auth.SessionStore) (auth.Session, bool
 // abortStoreUnavailable answers 503 so a client can tell a Redis outage from
 // a logged out session and retry instead of sending the user to log in.
 func abortStoreUnavailable(c *gin.Context) {
-	c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"error": "session store unavailable"})
+	problem.Abort(c, problem.Unavailable, "session store unavailable")
 }

@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime/debug"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
@@ -126,16 +125,6 @@ func AbortError(c *gin.Context, e *Error) {
 // Handler answers with a problem for the last error a handler collected with
 // c.Error, unless the response is already on its way.
 func Handler(log *slog.Logger) gin.HandlerFunc {
-	return handler(log, AbortError)
-}
-
-// LegacyHandler answers like Handler but with the {"error": detail} body that
-// the frontend reads until /api/v1 moves to problem+json.
-func LegacyHandler(log *slog.Logger) gin.HandlerFunc {
-	return handler(log, abortLegacy)
-}
-
-func handler(log *slog.Logger, abort func(*gin.Context, *Error)) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Next()
 		if len(c.Errors) == 0 {
@@ -145,20 +134,8 @@ func handler(log *slog.Logger, abort func(*gin.Context, *Error)) gin.HandlerFunc
 			log.WarnContext(c.Request.Context(), "error after the response was written", "errors", c.Errors.Errors())
 			return
 		}
-		abort(c, Resolve(c.Request.Context(), log, c.Errors.Last().Err))
+		AbortError(c, Resolve(c.Request.Context(), log, c.Errors.Last().Err))
 	}
-}
-
-func abortLegacy(c *gin.Context, e *Error) {
-	detail := e.Detail
-	if len(e.Errors) > 0 {
-		fields := make([]string, len(e.Errors))
-		for i, f := range e.Errors {
-			fields[i] = f.Field + " " + f.Message
-		}
-		detail = strings.Join(fields, ", ")
-	}
-	c.AbortWithStatusJSON(e.Code.Status(), gin.H{"error": detail})
 }
 
 // Resolve turns any error into the problem to answer with and logs the cause
@@ -200,7 +177,7 @@ func Recovery(log *slog.Logger) gin.HandlerFunc {
 				return
 			}
 			// The server's own way to abort a response; it must reach net/http.
-			if rec == http.ErrAbortHandler {
+			if err, ok := rec.(error); ok && errors.Is(err, http.ErrAbortHandler) {
 				panic(rec)
 			}
 			log.ErrorContext(c.Request.Context(), "panic", "panic", rec, "stack", string(debug.Stack()))

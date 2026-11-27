@@ -14,9 +14,7 @@ import (
 )
 
 type TriggerHandler struct {
-	addons   *repository.AddonRepository
-	groups   *repository.GroupRepository
-	users    *repository.UserRepository
+	access
 	triggers *repository.SyncTriggerRepository
 	queue    *worker.Queue
 	limiter  *userLimiter
@@ -25,9 +23,7 @@ type TriggerHandler struct {
 
 func NewTriggerHandler(addons *repository.AddonRepository, groups *repository.GroupRepository, users *repository.UserRepository, triggers *repository.SyncTriggerRepository, queue *worker.Queue, interval time.Duration) *TriggerHandler {
 	return &TriggerHandler{
-		addons:   addons,
-		groups:   groups,
-		users:    users,
+		access:   access{addons: addons, groups: groups, users: users},
 		triggers: triggers,
 		queue:    queue,
 		limiter:  newUserLimiter(syncBurst, syncRefill, time.Now),
@@ -43,13 +39,9 @@ func (h *TriggerHandler) Sync(c *gin.Context) {
 		}
 	}
 
-	addon, err := pathAddon(c, h.addons)
+	addon, err := h.addon(c, writeRight)
 	if err != nil {
 		c.Error(err)
-		return
-	}
-	if !canWriteAddon(c, addon, h.groups, h.users) {
-		c.Error(errAddonNotFound)
 		return
 	}
 

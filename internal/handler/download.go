@@ -15,26 +15,19 @@ import (
 )
 
 type DownloadHandler struct {
-	addons   *repository.AddonRepository
+	access
 	versions *repository.AddonVersionRepository
-	groups   *repository.GroupRepository
-	users    *repository.UserRepository
 	storage  storage.Storage
-	mode     string
 }
 
 func NewDownloadHandler(addons *repository.AddonRepository, versions *repository.AddonVersionRepository, groups *repository.GroupRepository, users *repository.UserRepository, store storage.Storage, mode string) *DownloadHandler {
-	return &DownloadHandler{addons: addons, versions: versions, groups: groups, users: users, storage: store, mode: mode}
+	return &DownloadHandler{access: access{addons: addons, groups: groups, users: users, mode: mode}, versions: versions, storage: store}
 }
 
 func (h *DownloadHandler) Zipball(c *gin.Context) {
-	addon, err := pathAddon(c, h.addons)
+	addon, err := h.addon(c, readRight)
 	if err != nil {
 		c.Error(err)
-		return
-	}
-	if !canReadAddon(c, addon, h.groups, h.users, h.mode) {
-		c.Error(errAddonNotFound)
 		return
 	}
 

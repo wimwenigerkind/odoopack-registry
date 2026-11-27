@@ -39,7 +39,7 @@ func TestRoutesNeedAUser(t *testing.T) {
 	tokens, integrations := NewTokenHandler(nil), NewIntegrationHandler(nil, nil, nil, false)
 	authH := NewAuthHandler(nil, nil, nil, nil, nil, nil, false)
 	r := gin.New()
-	r.Use(problem.LegacyHandler(slog.New(slog.DiscardHandler)))
+	r.Use(problem.Handler(slog.New(slog.DiscardHandler)))
 	r.POST("/me/tokens", tokens.Create)
 	r.GET("/me/tokens", tokens.List)
 	r.DELETE("/me/tokens/:id", tokens.Delete)
@@ -58,7 +58,7 @@ func TestRoutesNeedAUser(t *testing.T) {
 	} {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, req)
-		if w.Code != http.StatusUnauthorized || w.Body.String() != `{"error":"not authenticated"}` {
+		if w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), `"code":"unauthorized"`) {
 			t.Errorf("%s %s: %d %s", req.Method, req.URL, w.Code, w.Body)
 		}
 	}

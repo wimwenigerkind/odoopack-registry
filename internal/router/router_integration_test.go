@@ -5,11 +5,13 @@ package router
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
 	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
+	"gorm.io/gorm"
 )
 
 func TestGroupFlow(t *testing.T) {
@@ -36,16 +38,16 @@ func TestGroupFlow(t *testing.T) {
 		status                   int
 		want                     string
 	}{
-		{"same name", http.MethodPost, "/api/v1/groups", `{"name":"acme"}`, admin, 409, `{"error":"a group of this name exists"}`},
-		{"no name", http.MethodPost, "/api/v1/groups", `{}`, admin, 422, `{"error":"name is required"}`},
+		{"same name", http.MethodPost, "/api/v1/groups", `{"name":"acme"}`, admin, 409, "a group of this name exists"},
+		{"no name", http.MethodPost, "/api/v1/groups", `{}`, admin, 422, "the request has invalid fields"},
 		{"add member", http.MethodPost, groupPath + "/members", `{"user_id":"` + member.ID.String() + `"}`, admin, 204, ""},
-		{"user id no uuid", http.MethodPost, groupPath + "/members", `{"user_id":"acme"}`, admin, 400, `{"error":"the request body has an invalid value"}`},
-		{"unknown group", http.MethodGet, "/api/v1/groups/" + uuid.NewString(), "", admin, 404, `{"error":"group not found"}`},
-		{"not an admin", http.MethodGet, "/api/v1/groups", "", memberCookie, 403, `{"error":"admin required"}`},
-		{"signed out", http.MethodGet, "/api/v1/groups", "", nil, 401, `{"error":"not authenticated"}`},
+		{"user id no uuid", http.MethodPost, groupPath + "/members", `{"user_id":"acme"}`, admin, 400, "the request body has an invalid value"},
+		{"unknown group", http.MethodGet, "/api/v1/groups/" + uuid.NewString(), "", admin, 404, "group not found"},
+		{"not an admin", http.MethodGet, "/api/v1/groups", "", memberCookie, 403, "admin required"},
+		{"signed out", http.MethodGet, "/api/v1/groups", "", nil, 401, "not authenticated"},
 	} {
 		w := e.do(tc.method, tc.path, tc.body, tc.cookie)
-		if w.Code != tc.status || w.Body.String() != tc.want {
+		if w.Code != tc.status || detail(t, w) != tc.want {
 			t.Errorf("%s: %d %s, want %d %s", tc.name, w.Code, w.Body, tc.status, tc.want)
 		}
 	}
@@ -58,4 +60,48 @@ func TestGroupFlow(t *testing.T) {
 	if len(members) != 1 || members[0].UserID != member.ID {
 		t.Errorf("members = %+v", members)
 	}
+}
+
+// A failed permission lookup is no 404, which would hide an outage as a
+// missing addon.
+func TestAccessLookupFailure(t *testing.T) {
+	e := newEnv(t, "private")
+	owner, _ := e.login("acme-owner", false)
+	_, member := e.login("acme-member", false)
+	repo := models.Repo{GitURL: "https://git.acme.example/acme/addons.git", OwnerID: owner.ID}
+	if err := e.db.Create(&repo).Error; err != nil {
+		t.Fatal(err)
+	}
+	addon := models.Addon{Name: "acme_sale", RepoID: repo.ID, Visibility: models.VisibilityPrivate}
+	if err := e.db.Create(&addon).Error; err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/v1/addons/" + addon.ID.String()
+	if w := e.do(http.MethodGet, path, "", member); w.Code != http.StatusNotFound {
+		t.Fatalf("without a grant: %d %s", w.Code, w.Body)
+	}
+
+	stmt := &gorm.Statement{DB: e.db}
+	if err := stmt.Parse(&models.GroupAddonAccess{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.db.Exec("DROP TABLE " + stmt.Schema.Table + " CASCADE").Error; err != nil {
+		t.Fatal(err)
+	}
+	if w := e.do(http.MethodGet, path, "", member); w.Code != http.StatusInternalServerError {
+		t.Errorf("lookup failed: %d %s, want 500", w.Code, w.Body)
+	}
+}
+
+// detail is the detail of a problem+json answer, or "" for any other body.
+func detail(t *testing.T, w *httptest.ResponseRecorder) string {
+	t.Helper()
+	if w.Header().Get("Content-Type") != "application/problem+json" {
+		return ""
+	}
+	var p struct{ Detail string }
+	if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil {
+		t.Fatalf("%v: %s", err, w.Body)
+	}
+	return p.Detail
 }

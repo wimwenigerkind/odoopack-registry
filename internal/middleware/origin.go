@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 )
 
 // SameOrigin refuses state-changing requests that a browser sent from a page
@@ -41,7 +42,7 @@ func SameOrigin(origins []string) gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "cross-origin request refused"})
+		problem.Abort(c, problem.Forbidden, "cross-origin request refused")
 	}
 }
 

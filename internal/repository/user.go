@@ -46,6 +46,18 @@ func (r *UserRepository) GetByIdentity(provider, subject string) (*models.User, 
 	return r.GetByID(identity.UserID)
 }
 
+// IsAdmin reads the role alone, without the identities GetByID preloads.
+func (r *UserRepository) IsAdmin(id uuid.UUID) (bool, error) {
+	var admin []bool
+	if err := r.db.Model(&models.User{}).Where("id = ?", id).Pluck("is_admin", &admin).Error; err != nil {
+		return false, err
+	}
+	if len(admin) == 0 {
+		return false, ErrNotFound
+	}
+	return admin[0], nil
+}
+
 func (r *UserRepository) SetAdmin(id uuid.UUID, isAdmin bool) error {
 	res := r.db.Model(&models.User{}).Where("id = ?", id).Update("is_admin", isAdmin)
 	if res.Error != nil {

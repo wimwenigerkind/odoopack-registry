@@ -88,7 +88,7 @@ func New(d Deps) (*gin.Engine, error) {
 	webhookAuth := middleware.RequireToken(tokenRepo, d.BaseURL, apitoken.ScopeAddonsSync)
 	sameOrigin := middleware.SameOrigin(append([]string{d.BaseURL}, d.Origins...))
 
-	api := r.Group("/api/v1", sameOrigin, problem.LegacyHandler(d.Log))
+	api := r.Group("/api/v1", sameOrigin, problem.Handler(d.Log))
 	{
 		api.GET("/me", requireAuth, authH.Me)
 		api.GET("/addons", optionalAuth, addons.List)

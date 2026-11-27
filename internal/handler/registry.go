@@ -69,14 +69,19 @@ func (h *RegistryHandler) Get(c *gin.Context) {
 		return
 	}
 
-	resolveVersionDepends(h.addons, addon.Versions, currentUserIDPtr(c), isCurrentUserAdmin(c, h.users), h.mode)
+	admin, err := currentUserIsAdmin(c, h.users)
+	if err != nil {
+		c.Error(internal(err))
+		return
+	}
+	resolveVersionDepends(h.addons, addon.Versions, currentUserIDPtr(c), admin, h.mode)
 
 	c.JSON(http.StatusOK, registryResponse(addon, h.baseURL))
 }
 
 // readable is a 404 for an addon the caller may not read.
 func (h *RegistryHandler) readable(c *gin.Context, addon *models.Addon) error {
-	can, err := readsAddon(c, addon, h.groups, h.users, h.mode)
+	can, err := canReadAddon(c, addon, h.groups, h.users, h.mode)
 	if err != nil {
 		return problem.Wrap(problem.InternalError, "internal error", fmt.Errorf("permission lookup for %s: %w", addon.Name, err))
 	}
@@ -199,7 +204,12 @@ func (h *RegistryHandler) Zipball(c *gin.Context) {
 		return
 	}
 
-	if !canWriteAddon(c, addon, h.groups, h.users) {
+	writer, err := canWriteAddon(c, addon, h.groups, h.users)
+	if err != nil {
+		c.Error(internal(fmt.Errorf("permission lookup for %s: %w", addon.Name, err)))
+		return
+	}
+	if !writer {
 		c.Error(problem.New(problem.NotFound, "reference not found"))
 		return
 	}

@@ -52,7 +52,7 @@ func TestUserAdminRole(t *testing.T) {
 	}
 	h := NewUserHandler(users, groups)
 	r := gin.New()
-	r.Use(problem.LegacyHandler(slog.New(slog.DiscardHandler)))
+	r.Use(problem.Handler(slog.New(slog.DiscardHandler)))
 	requireAdmin := middleware.RequireAdmin(sessions, users)
 	r.GET("/users", requireAdmin, h.List)
 	r.PATCH("/users/:id", requireAdmin, h.Update)
@@ -64,8 +64,8 @@ func TestUserAdminRole(t *testing.T) {
 		return w
 	}
 
-	if w := call(http.MethodPatch, "/users/"+admin.ID.String(), `{"is_admin":false}`); w.Body.String() != `{"error":"you cannot take away your own admin role"}` {
-		t.Errorf("legacy body = %s", w.Body)
+	if w := call(http.MethodPatch, "/users/"+admin.ID.String(), `{"is_admin":false}`); !strings.Contains(w.Body.String(), `"detail":"you cannot take away your own admin role"`) {
+		t.Errorf("body = %s", w.Body)
 	}
 	for _, tc := range []struct {
 		name, id, body string

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -95,7 +96,7 @@ func TestFallbacks(t *testing.T) {
 	r.NoMethod(NoMethod)
 	r.Use(Recovery(slog.New(slog.NewTextHandler(&logs, nil))))
 	r.GET("/panic", func(*gin.Context) { panic("acme exploded") })
-	r.GET("/abort", func(*gin.Context) { panic(http.ErrAbortHandler) })
+	r.GET("/abort", func(*gin.Context) { panic(fmt.Errorf("acme: %w", http.ErrAbortHandler)) })
 
 	for _, tc := range []struct {
 		name, method, path string
@@ -120,40 +121,9 @@ func TestFallbacks(t *testing.T) {
 	}
 
 	defer func() {
-		if rec := recover(); rec != http.ErrAbortHandler {
-			t.Errorf("recovered %v, want http.ErrAbortHandler passed on", rec)
+		if err, ok := recover().(error); !ok || !errors.Is(err, http.ErrAbortHandler) {
+			t.Errorf("recovered %v, want http.ErrAbortHandler passed on", err)
 		}
 	}()
 	r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/abort", nil))
-}
-
-func TestLegacyHandler(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	UseJSONFieldNames()
-	r := gin.New()
-	r.Use(LegacyHandler(slog.New(slog.DiscardHandler)))
-	r.POST("/bind", func(c *gin.Context) {
-		var req struct {
-			Name string `json:"name" binding:"required"`
-		}
-		if err := c.ShouldBindJSON(&req); err != nil {
-			c.Error(err)
-		}
-	})
-	r.GET("/missing", func(c *gin.Context) { c.Error(New(NotFound, "addon not found")) })
-
-	for _, tc := range []struct {
-		method, path, body string
-		status             int
-		want               string
-	}{
-		{http.MethodPost, "/bind", `{}`, 422, `{"error":"name is required"}`},
-		{http.MethodGet, "/missing", "", 404, `{"error":"addon not found"}`},
-	} {
-		w := httptest.NewRecorder()
-		r.ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body)))
-		if w.Code != tc.status || w.Body.String() != tc.want {
-			t.Errorf("%s: %d %s", tc.path, w.Code, w.Body)
-		}
-	}
 }

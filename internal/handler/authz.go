@@ -52,34 +52,33 @@ func currentUserIDPtr(c *gin.Context) *uuid.UUID {
 	return nil
 }
 
-func isCurrentUserAdmin(c *gin.Context, users *repository.UserRepository) bool {
-	admin, _ := currentUserIsAdmin(c, users)
-	return admin
-}
+const contextKeyAdmin = "handler.admin"
 
+// currentUserIsAdmin looks the role up once per request; a page of addons
+// asks for every row.
 func currentUserIsAdmin(c *gin.Context, users *repository.UserRepository) (bool, error) {
+	if admin, ok := c.Get(contextKeyAdmin); ok {
+		return admin.(bool), nil
+	}
 	uid, ok := middleware.CurrentUserID(c)
 	if !ok {
 		return false, nil
 	}
-	u, err := users.GetByID(uid)
+	admin, err := users.IsAdmin(uid)
 	if errors.Is(err, repository.ErrNotFound) {
-		return false, nil
+		admin, err = false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	return u.IsAdmin, nil
+	c.Set(contextKeyAdmin, admin)
+	return admin, nil
 }
 
-func canReadAddon(c *gin.Context, addon *models.Addon, groups *repository.GroupRepository, users *repository.UserRepository, mode string) bool {
-	can, _ := readsAddon(c, addon, groups, users, mode)
-	return can
-}
+// The checks return an error only for a failed lookup, so that it is no 404:
+// the CLI would move on to the next index.
 
-// readsAddon reports a failed lookup as an error, so that the registry does
-// not answer 404 for it: the CLI would move on to the next index.
-func readsAddon(c *gin.Context, addon *models.Addon, groups *repository.GroupRepository, users *repository.UserRepository, mode string) (bool, error) {
+func canReadAddon(c *gin.Context, addon *models.Addon, groups *repository.GroupRepository, users *repository.UserRepository, mode string) (bool, error) {
 	if addon.Visibility == models.VisibilityPublic && mode != "private" {
 		return true, nil
 	}
@@ -102,54 +101,49 @@ func readsAddon(c *gin.Context, addon *models.Addon, groups *repository.GroupRep
 
 // canWriteAddon covers syncing and building an addon, which a group with the
 // write role may do; ownsAddon covers its settings and deletion.
-func canWriteAddon(c *gin.Context, addon *models.Addon, groups *repository.GroupRepository, users *repository.UserRepository) bool {
-	if ownsAddon(c, addon, users) {
-		return true
+func canWriteAddon(c *gin.Context, addon *models.Addon, groups *repository.GroupRepository, users *repository.UserRepository) (bool, error) {
+	if owns, err := ownsAddon(c, addon, users); err != nil || owns {
+		return owns, err
 	}
 	uid, ok := middleware.CurrentUserID(c)
 	if !ok {
-		return false
+		return false, nil
 	}
-	can, err := groups.UserCanWriteAddon(uid, addon.ID)
-	return err == nil && can
+	return groups.UserCanWriteAddon(uid, addon.ID)
 }
 
-func ownsAddon(c *gin.Context, addon *models.Addon, users *repository.UserRepository) bool {
+func ownsAddon(c *gin.Context, addon *models.Addon, users *repository.UserRepository) (bool, error) {
 	uid, ok := middleware.CurrentUserID(c)
 	if !ok {
-		return false
+		return false, nil
 	}
 	if addon.Repo != nil && addon.Repo.OwnerID == uid {
-		return true
+		return true, nil
 	}
-	return isCurrentUserAdmin(c, users)
+	return currentUserIsAdmin(c, users)
 }
 
-func canReadRepo(c *gin.Context, repo *models.Repo, addons []models.Addon, groups *repository.GroupRepository, users *repository.UserRepository, mode string) bool {
-	uid, ok := middleware.CurrentUserID(c)
-	if ok && repo.OwnerID == uid {
-		return true
-	}
-	if isCurrentUserAdmin(c, users) {
-		return true
+func canReadRepo(c *gin.Context, repo *models.Repo, addons []models.Addon, groups *repository.GroupRepository, users *repository.UserRepository, mode string) (bool, error) {
+	if can, err := canWriteRepo(c, repo, users); err != nil || can {
+		return can, err
 	}
 	for i := range addons {
 		addon := addons[i]
 		addon.Repo = repo
-		if canReadAddon(c, &addon, groups, users, mode) {
-			return true
+		if can, err := canReadAddon(c, &addon, groups, users, mode); err != nil || can {
+			return can, err
 		}
 	}
-	return false
+	return false, nil
 }
 
-func canWriteRepo(c *gin.Context, repo *models.Repo, users *repository.UserRepository) bool {
+func canWriteRepo(c *gin.Context, repo *models.Repo, users *repository.UserRepository) (bool, error) {
 	uid, ok := middleware.CurrentUserID(c)
 	if !ok {
-		return false
+		return false, nil
 	}
 	if repo.OwnerID == uid {
-		return true
+		return true, nil
 	}
-	return isCurrentUserAdmin(c, users)
+	return currentUserIsAdmin(c, users)
 }

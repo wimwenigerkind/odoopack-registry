@@ -16,26 +16,19 @@ import (
 )
 
 type RepoHandler struct {
+	access
 	repos        *repository.RepoRepository
-	addons       *repository.AddonRepository
-	groups       *repository.GroupRepository
-	users        *repository.UserRepository
 	integrations *repository.IntegrationRepository
-	mode         string
 }
 
 func NewRepoHandler(repos *repository.RepoRepository, addons *repository.AddonRepository, groups *repository.GroupRepository, users *repository.UserRepository, integrations *repository.IntegrationRepository, mode string) *RepoHandler {
-	return &RepoHandler{repos: repos, addons: addons, groups: groups, users: users, integrations: integrations, mode: mode}
+	return &RepoHandler{access: access{addons: addons, groups: groups, users: users, mode: mode}, repos: repos, integrations: integrations}
 }
 
 func (h *RepoHandler) Get(c *gin.Context) {
-	repo, err := h.repo(c)
+	repo, err := h.repo(c, h.repos, readRight)
 	if err != nil {
 		c.Error(err)
-		return
-	}
-	if !canReadRepo(c, repo, repo.Addons, h.groups, h.users, h.mode) {
-		c.Error(errRepoNotFound)
 		return
 	}
 
@@ -43,13 +36,22 @@ func (h *RepoHandler) Get(c *gin.Context) {
 	for i := range repo.Addons {
 		addon := repo.Addons[i]
 		addon.Repo = repo
-		if canReadAddon(c, &addon, h.groups, h.users, h.mode) {
+		can, err := canReadAddon(c, &addon, h.groups, h.users, h.mode)
+		if err != nil {
+			c.Error(internal(err))
+			return
+		}
+		if can {
 			readable = append(readable, repo.Addons[i])
 		}
 	}
 	repo.Addons = readable
 
-	manager := canWriteRepo(c, repo, h.users)
+	manager, err := canWriteRepo(c, repo, h.users)
+	if err != nil {
+		c.Error(internal(err))
+		return
+	}
 	if !manager {
 		repo.IntegrationID = nil
 		repo.Integration = nil
@@ -92,13 +94,9 @@ func (h *RepoHandler) Update(c *gin.Context) {
 		c.Error(err)
 		return
 	}
-	repo, err := h.repo(c)
+	repo, err := h.repo(c, h.repos, manageRight)
 	if err != nil {
 		c.Error(err)
-		return
-	}
-	if !canWriteRepo(c, repo, h.users) {
-		c.Error(errRepoNotFound)
 		return
 	}
 
@@ -181,13 +179,9 @@ func (h *RepoHandler) Delete(c *gin.Context) {
 		c.Error(err)
 		return
 	}
-	repo, err := h.repo(c)
+	repo, err := h.repo(c, h.repos, manageRight)
 	if err != nil {
 		c.Error(err)
-		return
-	}
-	if !canWriteRepo(c, repo, h.users) {
-		c.Error(errRepoNotFound)
 		return
 	}
 
@@ -205,15 +199,4 @@ func (h *RepoHandler) Delete(c *gin.Context) {
 		return
 	}
 	c.Status(http.StatusNoContent)
-}
-
-var errRepoNotFound = problem.New(problem.NotFound, "repo not found")
-
-func (h *RepoHandler) repo(c *gin.Context) (*models.Repo, error) {
-	id, err := pathID(c, "id")
-	if err != nil {
-		return nil, err
-	}
-	repo, err := h.repos.GetByID(id)
-	return repo, lookup(err, "repo not found")
 }

@@ -56,7 +56,7 @@ func TestAdminManagesForeignRepo(t *testing.T) {
 	}
 	h := NewRepoHandler(repos, repository.NewAddonRepository(db), repository.NewGroupRepository(db), users, repository.NewIntegrationRepository(db, nil), "private")
 	r := gin.New()
-	r.Use(problem.LegacyHandler(slog.New(slog.DiscardHandler)))
+	r.Use(problem.Handler(slog.New(slog.DiscardHandler)))
 	requireAuth := middleware.RequireAuth(sessions)
 	r.PUT("/repos/:id", requireAuth, h.Update)
 	r.DELETE("/repos/:id", requireAuth, h.Delete)

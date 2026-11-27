@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -63,11 +64,11 @@ func TestUserLimiterKeepsUsersApart(t *testing.T) {
 func TestTooManyRequestsSetsRetryAfter(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	r.Use(problem.LegacyHandler(slog.New(slog.DiscardHandler)))
+	r.Use(problem.Handler(slog.New(slog.DiscardHandler)))
 	r.POST("/sync", func(c *gin.Context) { c.Error(tooManyRequests(c, 1500*time.Millisecond)) })
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/sync", nil))
-	if w.Code != http.StatusTooManyRequests || w.Body.String() != `{"error":"too many sync requests, retry later"}` {
+	if w.Code != http.StatusTooManyRequests || !strings.Contains(w.Body.String(), `"detail":"too many sync requests, retry later"`) {
 		t.Errorf("%d %s", w.Code, w.Body)
 	}
 	if got := w.Header().Get("Retry-After"); got != "2" {

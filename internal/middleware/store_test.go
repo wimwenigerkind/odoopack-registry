@@ -94,7 +94,7 @@ func TestStoreDownRequireAuth(t *testing.T) {
 	if w.Code != http.StatusServiceUnavailable {
 		t.Errorf("status = %d, want %d", w.Code, http.StatusServiceUnavailable)
 	}
-	if body := strings.TrimSpace(w.Body.String()); body != `{"error":"session store unavailable"}` {
+	if body := w.Body.String(); !strings.Contains(body, `"code":"unavailable"`) {
 		t.Errorf("body = %s", body)
 	}
 

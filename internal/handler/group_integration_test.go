@@ -57,7 +57,7 @@ func TestGroupAdmin(t *testing.T) {
 	}
 	h := NewGroupHandler(groups, users, repository.NewAddonRepository(db))
 	r := gin.New()
-	r.Use(problem.LegacyHandler(slog.New(slog.DiscardHandler)))
+	r.Use(problem.Handler(slog.New(slog.DiscardHandler)))
 	requireAdmin := middleware.RequireAdmin(sessions, users)
 	r.POST("/groups", requireAdmin, h.Create)
 	r.DELETE("/groups/:id", requireAdmin, h.Delete)

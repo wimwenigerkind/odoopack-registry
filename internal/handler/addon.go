@@ -22,18 +22,15 @@ import (
 )
 
 type AddonHandler struct {
-	addons       *repository.AddonRepository
+	access
 	repos        *repository.RepoRepository
 	versions     *repository.AddonVersionRepository
-	groups       *repository.GroupRepository
-	users        *repository.UserRepository
 	integrations *repository.IntegrationRepository
 	storage      storage.Storage
-	mode         string
 }
 
 func NewAddonHandler(addons *repository.AddonRepository, repos *repository.RepoRepository, versions *repository.AddonVersionRepository, groups *repository.GroupRepository, users *repository.UserRepository, integrations *repository.IntegrationRepository, store storage.Storage, mode string) *AddonHandler {
-	return &AddonHandler{addons: addons, repos: repos, versions: versions, groups: groups, users: users, integrations: integrations, storage: store, mode: mode}
+	return &AddonHandler{access: access{addons: addons, groups: groups, users: users, mode: mode}, repos: repos, versions: versions, integrations: integrations, storage: store}
 }
 
 type registerAddonRequest struct {
@@ -46,23 +43,33 @@ type registerAddonRequest struct {
 }
 
 func (h *AddonHandler) Get(c *gin.Context) {
-	addon, err := pathAddon(c, h.addons)
+	addon, err := h.addon(c, readRight)
 	if err != nil {
 		c.Error(err)
-		return
-	}
-	if !canReadAddon(c, addon, h.groups, h.users, h.mode) {
-		c.Error(errAddonNotFound)
 		return
 	}
 	if addon.Repo != nil {
 		sanitizeOwner(addon.Repo.Owner)
 	}
-	writer := canWriteAddon(c, addon, h.groups, h.users)
+	writer, err := canWriteAddon(c, addon, h.groups, h.users)
+	if err != nil {
+		c.Error(internal(err))
+		return
+	}
+	manager, err := ownsAddon(c, addon, h.users)
+	if err != nil {
+		c.Error(internal(err))
+		return
+	}
+	admin, err := currentUserIsAdmin(c, h.users)
+	if err != nil {
+		c.Error(internal(err))
+		return
+	}
 	hideFromNonWriters(addon, writer)
 	annotateVersions(addon.Versions)
-	resolveVersionDepends(h.addons, addon.Versions, currentUserIDPtr(c), isCurrentUserAdmin(c, h.users), h.mode)
-	c.JSON(http.StatusOK, addonResponse{Addon: addon, CanWrite: writer, CanManage: ownsAddon(c, addon, h.users)})
+	resolveVersionDepends(h.addons, addon.Versions, currentUserIDPtr(c), admin, h.mode)
+	c.JSON(http.StatusOK, addonResponse{Addon: addon, CanWrite: writer, CanManage: manager})
 }
 
 // addonResponse tells the frontend which actions to offer, so that it does
@@ -95,7 +102,11 @@ func mustAddonPaginator() *paginate.Paginator {
 
 func (h *AddonHandler) List(c *gin.Context) {
 	uid, signedIn := middleware.CurrentUserID(c)
-	isAdmin := isCurrentUserAdmin(c, h.users)
+	isAdmin, err := currentUserIsAdmin(c, h.users)
+	if err != nil {
+		c.Error(internal(err))
+		return
+	}
 	q := h.addons.VisibleQuery(currentUserIDPtr(c), isAdmin, h.mode, repository.AddonSearch{
 		Query:  strings.TrimSpace(c.Query("q")),
 		Series: strings.TrimSpace(c.Query("series")),
@@ -106,7 +117,9 @@ func (h *AddonHandler) List(c *gin.Context) {
 
 	page, err := paginate.Keyset[models.Addon](q, addonPaginator, ginx.Bind(c))
 	if err != nil {
-		if !ginx.Abort(c, err) {
+		if _, body, ok := ginx.Error(err); ok {
+			c.Error(problem.New(problem.MalformedRequest, body.Error.Message))
+		} else {
 			c.Error(internal(err))
 		}
 		return
@@ -136,7 +149,12 @@ func (h *AddonHandler) List(c *gin.Context) {
 }
 
 func (h *AddonHandler) ListSeries(c *gin.Context) {
-	versions, err := h.addons.VisibleReadyVersions(currentUserIDPtr(c), isCurrentUserAdmin(c, h.users), h.mode)
+	admin, err := currentUserIsAdmin(c, h.users)
+	if err != nil {
+		c.Error(internal(err))
+		return
+	}
+	versions, err := h.addons.VisibleReadyVersions(currentUserIDPtr(c), admin, h.mode)
 	if err != nil {
 		c.Error(internal(err))
 		return
@@ -234,9 +252,16 @@ func (h *AddonHandler) Register(c *gin.Context) {
 		c.Error(internal(err))
 		return
 	}
-	if !created && repo.OwnerID != userID && !isCurrentUserAdmin(c, h.users) {
-		c.Error(problem.New(problem.Conflict, "addon could not be registered"))
-		return
+	if !created && repo.OwnerID != userID {
+		admin, err := currentUserIsAdmin(c, h.users)
+		if err != nil {
+			c.Error(internal(err))
+			return
+		}
+		if !admin {
+			c.Error(problem.New(problem.Conflict, "addon could not be registered"))
+			return
+		}
 	}
 
 	addon := &models.Addon{
@@ -260,13 +285,9 @@ func (h *AddonHandler) Register(c *gin.Context) {
 }
 
 func (h *AddonHandler) DeleteVersion(c *gin.Context) {
-	addon, err := pathAddon(c, h.addons)
+	addon, err := h.addon(c, manageRight)
 	if err != nil {
 		c.Error(err)
-		return
-	}
-	if !ownsAddon(c, addon, h.users) {
-		c.Error(errAddonNotFound)
 		return
 	}
 
@@ -290,13 +311,9 @@ func (h *AddonHandler) DeleteVersion(c *gin.Context) {
 }
 
 func (h *AddonHandler) Delete(c *gin.Context) {
-	addon, err := pathAddon(c, h.addons)
+	addon, err := h.addon(c, manageRight)
 	if err != nil {
 		c.Error(err)
-		return
-	}
-	if !ownsAddon(c, addon, h.users) {
-		c.Error(errAddonNotFound)
 		return
 	}
 
@@ -328,13 +345,9 @@ func (h *AddonHandler) Update(c *gin.Context) {
 		c.Error(err)
 		return
 	}
-	addon, err := pathAddon(c, h.addons)
+	addon, err := h.addon(c, manageRight)
 	if err != nil {
 		c.Error(err)
-		return
-	}
-	if !ownsAddon(c, addon, h.users) {
-		c.Error(errAddonNotFound)
 		return
 	}
 
@@ -367,13 +380,9 @@ func (h *AddonHandler) Update(c *gin.Context) {
 }
 
 func (h *AddonHandler) Readme(c *gin.Context) {
-	addon, err := pathAddon(c, h.addons)
+	addon, err := h.addon(c, readRight)
 	if err != nil {
 		c.Error(err)
-		return
-	}
-	if !canReadAddon(c, addon, h.groups, h.users, h.mode) {
-		c.Error(errAddonNotFound)
 		return
 	}
 
@@ -394,14 +403,3 @@ func (h *AddonHandler) Readme(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, readme)
 }
-
-func pathAddon(c *gin.Context, addons *repository.AddonRepository) (*models.Addon, error) {
-	id, err := pathID(c, "id")
-	if err != nil {
-		return nil, err
-	}
-	addon, err := addons.GetByID(id)
-	return addon, lookup(err, "addon not found")
-}
-
-var errAddonNotFound = problem.New(problem.NotFound, "addon not found")
