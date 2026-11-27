@@ -10,7 +10,9 @@ import (
 
 func main() {
 	config.LoadConfig()
-	logger.Setup(viper.GetString("log.level"))
+	if err := logger.Setup(viper.GetString("log.level")); err != nil {
+		bootstrap.Fatal("config", err)
+	}
 
 	cipher, err := bootstrap.IntegrationCipher()
 	if err != nil {

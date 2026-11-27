@@ -1,24 +1,18 @@
 package logger
 
 import (
+	"fmt"
 	"log/slog"
 	"os"
-	"strings"
 )
 
-func Setup(level string) {
+// Setup logs JSON to stdout. An unknown level fails the start instead of
+// logging at one nobody asked for.
+func Setup(level string) error {
 	var lvl slog.Level
-	switch strings.ToLower(level) {
-	case "debug":
-		lvl = slog.LevelDebug
-	case "info":
-		lvl = slog.LevelInfo
-	case "warn", "warning":
-		lvl = slog.LevelWarn
-	case "error":
-		lvl = slog.LevelError
-	default:
-		lvl = slog.LevelInfo
+	if err := lvl.UnmarshalText([]byte(level)); err != nil {
+		return fmt.Errorf("log.level: %w", err)
 	}
-	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: lvl})))
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: lvl})))
+	return nil
 }

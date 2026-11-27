@@ -34,36 +34,44 @@ const (
 )
 
 func main() {
+	if err := run(); err != nil {
+		bootstrap.Fatal("web stopped", err)
+	}
+}
+
+func run() error {
 	config.LoadConfig()
-	logger.Setup(viper.GetString("log.level"))
+	if err := logger.Setup(viper.GetString("log.level")); err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
 
 	mode := viper.GetString("instance.mode")
 	if err := config.ValidateInstanceMode(mode); err != nil {
-		bootstrap.Fatal("config", err)
+		return fmt.Errorf("config: %w", err)
 	}
 	limits, err := config.LoadLimits()
 	if err != nil {
-		bootstrap.Fatal("config", err)
+		return fmt.Errorf("config: %w", err)
 	}
 
 	cipher, err := bootstrap.IntegrationCipher()
 	if err != nil {
-		bootstrap.Fatal("integration encryption", err)
+		return fmt.Errorf("integration encryption: %w", err)
 	}
 
 	db, err := database.Connect(viper.GetString("database.dsn"))
 	if err != nil {
-		bootstrap.Fatal("database connect", err)
+		return fmt.Errorf("database connect: %w", err)
 	}
 	if config.AutoMigrate() {
 		if err := database.Migrate(db, cipher); err != nil {
-			bootstrap.Fatal("database migrate", err)
+			return fmt.Errorf("database migrate: %w", err)
 		}
 	}
 
 	store, err := bootstrap.Storage()
 	if err != nil {
-		bootstrap.Fatal("storage", err)
+		return fmt.Errorf("storage: %w", err)
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -71,24 +79,24 @@ func main() {
 
 	authProviders, err := auth.LoadProviders(ctx, viper.GetString("base_url"))
 	if err != nil {
-		bootstrap.Fatal("auth providers", err)
+		return fmt.Errorf("auth providers: %w", err)
 	}
 	authRegistry := auth.NewRegistry(authProviders)
 
 	stateStore, err := bootstrap.StateStore()
 	if err != nil {
-		bootstrap.Fatal("state store", err)
+		return fmt.Errorf("state store: %w", err)
 	}
 	defer stateStore.Stop()
 	sessionStore, err := bootstrap.SessionStore()
 	if err != nil {
-		bootstrap.Fatal("session store", err)
+		return fmt.Errorf("session store: %w", err)
 	}
 	defer sessionStore.Stop()
 
 	baseURL := strings.TrimSpace(viper.GetString("base_url"))
 	if baseURL == "" {
-		bootstrap.Fatal("config", fmt.Errorf("base_url must be set"))
+		return errors.New("config: base_url must be set")
 	}
 	var explicitSecure *bool
 	if viper.IsSet("auth.cookie_secure") {
@@ -115,7 +123,7 @@ func main() {
 		Log:          slog.Default(),
 	})
 	if err != nil {
-		bootstrap.Fatal("router", err)
+		return fmt.Errorf("router: %w", err)
 	}
 
 	addr := viper.GetString("server_address")
@@ -131,14 +139,17 @@ func main() {
 	sigCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	serveErr := make(chan error, 1)
 	go func() {
 		slog.Info("starting web server", "addr", addr, "version", buildinfo.Version)
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			bootstrap.Fatal("server", err)
-		}
+		serveErr <- srv.ListenAndServe()
 	}()
 
-	<-sigCtx.Done()
+	select {
+	case err := <-serveErr:
+		return fmt.Errorf("server: %w", err)
+	case <-sigCtx.Done():
+	}
 	stop()
 	slog.Info("web shutting down")
 
@@ -147,6 +158,7 @@ func main() {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		slog.Error("graceful shutdown failed", "error", err)
 	}
+	return nil
 }
 
 // ginMode defaults to release mode, whose recovery output leaves out the
