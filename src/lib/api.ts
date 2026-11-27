@@ -14,13 +14,25 @@ export function useApiClient() {
     })
 
     if (!res.ok) {
-      const body = (await res.json().catch(() => null)) as
-        | { error?: string }
-        | null
-      throw new ApiError(res.status, body?.error ?? res.statusText)
+      const body = (await res.json().catch(() => null)) as Problem | null
+      throw new ApiError(res.status, problemMessage(body) ?? res.statusText, body?.code)
     }
 
     if (res.status === 204) return undefined as T
     return res.json() as Promise<T>
   }
+}
+
+// Problem is the problem+json body of docs/openapi.yaml.
+type Problem = {
+  detail?: string
+  code?: string
+  errors?: { field: string; message: string }[]
+}
+
+function problemMessage(body: Problem | null): string | undefined {
+  if (body?.errors?.length) {
+    return body.errors.map((e) => `${e.field} ${e.message}`).join(", ")
+  }
+  return body?.detail
 }
