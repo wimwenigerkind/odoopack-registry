@@ -2,12 +2,15 @@ import { useDeferredValue, useState } from "react"
 import type { FormEvent } from "react"
 import { Link, useParams } from "react-router"
 import {
-  Badge,
   Button,
   ConfirmDialog,
   EmptyRow,
   Input,
   Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   SkeletonRows,
   Table,
   TBody,
@@ -18,6 +21,7 @@ import {
 } from "@/components/ui"
 import { QueryError } from "@/components/query-error"
 import { Section } from "@/components/section"
+import { VisibilityBadge } from "@/components/visibility-badge"
 import { useAddonOptions } from "@/hooks/addons/use-addons"
 import { useGrantGroupAddon, useGroupAddons, useRevokeGroupAddon } from "@/hooks/admin/use-group-addons"
 import type { AddonRole } from "@/lib/types"
@@ -37,7 +41,9 @@ export function GroupAddonsTab() {
   const [roleToAdd, setRoleToAdd] = useState<AddonRole>("read")
 
   const accessAddonIDs = new Set((addonAccess ?? []).map((a) => a.addon_id))
-  const availableAddons = (addons ?? []).filter((a) => !accessAddonIDs.has(a.id))
+  const addonItems = (addons ?? [])
+    .filter((a) => !accessAddonIDs.has(a.id))
+    .map((a) => ({ label: `${a.name} (${a.visibility})`, value: a.id }))
 
   const handleGrantAddon = (e: FormEvent) => {
     e.preventDefault()
@@ -66,26 +72,22 @@ export function GroupAddonsTab() {
           className="w-48"
         />
         <Select
-          aria-label="Addon"
-          value={addonToAdd}
-          onChange={(e) => setAddonToAdd(e.target.value)}
-          className="flex-1"
+          items={addonItems}
+          value={addonToAdd || null}
+          onValueChange={(v) => setAddonToAdd(v ?? "")}
         >
-          <option value="">Select an addon</option>
-          {availableAddons.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name} ({a.visibility})
-            </option>
-          ))}
+          <SelectTrigger aria-label="Addon" className="flex-1">
+            <SelectValue placeholder="Select an addon" />
+          </SelectTrigger>
+          <SelectContent>
+            {addonItems.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
         </Select>
-        <Select
-          aria-label="Role"
-          value={roleToAdd}
-          onChange={(e) => setRoleToAdd(e.target.value as AddonRole)}
-          className="w-auto"
-        >
-          <RoleOptions />
-        </Select>
+        <RoleSelect label="Role" value={roleToAdd} onChange={setRoleToAdd} />
         <Button
           type="submit"
           disabled={!addonToAdd}
@@ -126,29 +128,17 @@ export function GroupAddonsTab() {
                     </Link>
                   </TD>
                   <TD>
-                    <Badge
-                      variant={
-                        a.visibility === "public" ? "neutral" : "warning"
-                      }
-                    >
-                      {a.visibility}
-                    </Badge>
+                    <VisibilityBadge visibility={a.visibility} />
                   </TD>
                   <TD>
-                    <Select
-                      aria-label={`Role of ${a.addon_name}`}
+                    <RoleSelect
+                      label={`Role of ${a.addon_name}`}
                       value={a.role}
                       disabled={grantAddon.isPending}
-                      onChange={(e) =>
-                        grantAddon.mutate({
-                          addon_id: a.addon_id,
-                          role: e.target.value as AddonRole,
-                        })
+                      onChange={(role) =>
+                        grantAddon.mutate({ addon_id: a.addon_id, role })
                       }
-                      className="w-auto"
-                    >
-                      <RoleOptions />
-                    </Select>
+                    />
                   </TD>
                   <TD className="text-muted-foreground">
                     {formatDate(a.created_at)}
@@ -184,11 +174,39 @@ export function GroupAddonsTab() {
 
 // write adds syncing and building to read; settings and deletion stay with
 // the repository owner.
-function RoleOptions() {
+const roleItems: { label: string; value: AddonRole }[] = [
+  { label: "Read", value: "read" },
+  { label: "Read and sync", value: "write" },
+]
+
+function RoleSelect({
+  label,
+  value,
+  disabled,
+  onChange,
+}: {
+  label: string
+  value: AddonRole
+  disabled?: boolean
+  onChange: (role: AddonRole) => void
+}) {
   return (
-    <>
-      <option value="read">Read</option>
-      <option value="write">Read and sync</option>
-    </>
+    <Select
+      items={roleItems}
+      value={value}
+      disabled={disabled}
+      onValueChange={(v) => v && onChange(v)}
+    >
+      <SelectTrigger aria-label={label}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {roleItems.map((item) => (
+          <SelectItem key={item.value} value={item.value}>
+            {item.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   )
 }

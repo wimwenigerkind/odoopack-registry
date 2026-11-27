@@ -5,7 +5,6 @@ import {
   Button,
   ConfirmDialog,
   EmptyRow,
-  StatusBadge,
   Table,
   TBody,
   TD,
@@ -14,6 +13,7 @@ import {
   TR,
 } from "@/components/ui"
 import { Section } from "@/components/section"
+import { StatusBadge } from "@/components/status-badge"
 import { useDeleteVersion } from "@/hooks/addons/use-delete-version"
 import { BACKEND_BASE } from "@/lib/api"
 import type { AddonDetail } from "@/lib/types"

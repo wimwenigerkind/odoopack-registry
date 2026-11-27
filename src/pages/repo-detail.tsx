@@ -10,11 +10,15 @@ import {
   buttonVariants,
   Card,
   ConfirmDialog,
-  EmptyState,
+  EmptyRow,
   Field,
-  FormError,
+  FieldLabel,
   Input,
   Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Skeleton,
   Table,
   TBody,
@@ -23,6 +27,7 @@ import {
   THead,
   TR,
 } from "@/components/ui"
+import { FormError } from "@/components/form-error"
 import { useIntegrations } from "@/hooks/integrations/use-integrations"
 import { useDeleteRepo } from "@/hooks/repos/use-delete-repo"
 import { useRepo } from "@/hooks/repos/use-repo"
@@ -53,7 +58,7 @@ export default function RepoDetailPage() {
         ]}
       />
 
-      <Card className="divide-y divide-border sm:flex sm:divide-x sm:divide-y-0">
+      <Card className="gap-0 divide-y divide-border py-0 sm:flex-row sm:divide-x sm:divide-y-0">
         <MetaCell label="Default branch" value={repo.default_branch} />
         <MetaCell label="Owner" value={repo.owner?.username ?? "-"} />
         {repo.can_manage && (
@@ -87,23 +92,20 @@ export default function RepoDetailPage() {
             </Link>
           )}
         </div>
-        {addons.length === 0 ? (
-          <EmptyState
-            title="No addons yet"
-            description="No addons are registered under this repo."
-          />
-        ) : (
-          <Table>
-            <THead>
-              <TR>
-                <TH>Name</TH>
-                <TH>Subpath</TH>
-                <TH>Visibility</TH>
-                <TH>Versions</TH>
-              </TR>
-            </THead>
-            <TBody>
-              {addons.map((a) => (
+        <Table>
+          <THead>
+            <TR>
+              <TH>Name</TH>
+              <TH>Subpath</TH>
+              <TH>Visibility</TH>
+              <TH>Versions</TH>
+            </TR>
+          </THead>
+          <TBody>
+            {addons.length === 0 ? (
+              <EmptyRow columns={4}>No addons are registered under this repo yet.</EmptyRow>
+            ) : (
+              addons.map((a) => (
                 <TR key={a.id}>
                   <TD className="font-medium">
                     <Link to={`/addons/${a.id}`} className="hover:text-primary">
@@ -122,10 +124,10 @@ export default function RepoDetailPage() {
                   </TD>
                   <TD className="text-muted-foreground">{a.versions?.length ?? 0}</TD>
                 </TR>
-              ))}
-            </TBody>
-          </Table>
-        )}
+              ))
+            )}
+          </TBody>
+        </Table>
       </section>
 
       {repo.can_manage && (
@@ -163,6 +165,13 @@ function RepoSettings({ repo }: { repo: Repo }) {
     !integrations.some((i) => i.id === repo.integration?.id)
       ? repo.integration
       : null
+  const integrationItems = [
+    { label: "None (anonymous clone)", value: null },
+    ...(foreignIntegration
+      ? [{ label: `${integrationLabel(foreignIntegration)}, of the owner`, value: foreignIntegration.id }]
+      : []),
+    ...(integrations ?? []).map((i) => ({ label: integrationLabel(i), value: i.id })),
+  ]
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault()
@@ -177,37 +186,39 @@ function RepoSettings({ repo }: { repo: Repo }) {
     <Card className="p-5">
       <h2 className="mb-4 font-medium">Settings</h2>
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-        <Field label="Git URL" htmlFor="git-url">
+        <Field>
+          <FieldLabel htmlFor="git-url">Git URL</FieldLabel>
           <Input
             id="git-url"
             value={gitURL}
             onChange={(e) => setGitURL(e.target.value)}
           />
         </Field>
-        <Field label="Default branch" htmlFor="default-branch">
+        <Field>
+          <FieldLabel htmlFor="default-branch">Default branch</FieldLabel>
           <Input
             id="default-branch"
             value={defaultBranch}
             onChange={(e) => setDefaultBranch(e.target.value)}
           />
         </Field>
-        <Field label="Integration" htmlFor="integration">
+        <Field>
+          <FieldLabel htmlFor="integration">Integration</FieldLabel>
           <Select
-            id="integration"
-            value={integrationID}
-            onChange={(e) => setIntegrationID(e.target.value)}
+            items={integrationItems}
+            value={integrationID || null}
+            onValueChange={(v) => setIntegrationID(v ?? "")}
           >
-            <option value="">None (anonymous clone)</option>
-            {foreignIntegration && (
-              <option value={foreignIntegration.id}>
-                {integrationLabel(foreignIntegration)}, of the owner
-              </option>
-            )}
-            {(integrations ?? []).map((i) => (
-              <option key={i.id} value={i.id}>
-                {integrationLabel(i)}
-              </option>
-            ))}
+            <SelectTrigger id="integration" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {integrationItems.map((item) => (
+                <SelectItem key={item.label} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
           </Select>
         </Field>
 

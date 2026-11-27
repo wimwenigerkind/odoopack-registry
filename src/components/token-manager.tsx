@@ -1,17 +1,31 @@
-import { Plus, Trash2 } from "lucide-react"
+import { KeyRound, Plus, Trash2 } from "lucide-react"
 import { useId, useState } from "react"
 import type { FormEvent } from "react"
 import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query"
 import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+  AlertTitle,
   Badge,
   Button,
+  Checkbox,
   ConfirmDialog,
   CopyButton,
   EmptyRow,
   Field,
-  FormError,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
   Input,
   Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   SkeletonRows,
   Table,
   TBody,
@@ -20,6 +34,7 @@ import {
   THead,
   TR,
 } from "@/components/ui"
+import { FormError } from "@/components/form-error"
 import { QueryError } from "@/components/query-error"
 import type {
   ApiToken,
@@ -68,26 +83,33 @@ export function TokenManager({
     <div className="flex flex-col gap-4">
       <form onSubmit={submit} className="flex flex-col gap-4">
         <div className="flex items-end gap-2">
-          <div className="flex-1">
-            <Field label="Token name" htmlFor={`${id}-name`}>
-              <Input
-                id={`${id}-name`}
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="my laptop"
-              />
-            </Field>
-          </div>
-          <Field label="Expires" htmlFor={`${id}-expiry`}>
+          <Field className="flex-1">
+            <FieldLabel htmlFor={`${id}-name`}>Token name</FieldLabel>
+            <Input
+              id={`${id}-name`}
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="my laptop"
+            />
+          </Field>
+          <Field className="w-auto">
+            <FieldLabel htmlFor={`${id}-expiry`}>Expires</FieldLabel>
             <Select
-              id={`${id}-expiry`}
+              items={expiryItems}
               value={expiresInDays}
-              onChange={(e) => setExpiresInDays(e.target.value)}
+              onValueChange={(v) => v && setExpiresInDays(v)}
             >
-              <option value="30">In 30 days</option>
-              <option value="90">In 90 days</option>
-              <option value="365">In 1 year</option>
+              <SelectTrigger id={`${id}-expiry`} className="w-36">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {expiryItems.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
             </Select>
           </Field>
         </div>
@@ -105,22 +127,24 @@ export function TokenManager({
       </form>
       <FormError error={createToken.error} />
       {created && (
-        <div className="flex flex-col gap-2 rounded-lg border border-warning/40 bg-warning/10 p-4">
-          <p className="text-sm font-medium">
-            Copy the token for {created.name} now. It will not be shown again.
-          </p>
-          <div className="flex items-center gap-1">
-            <code className="flex-1 truncate rounded-md bg-foreground/5 px-2 py-1 text-xs">
-              {created.token}
-            </code>
-            <CopyButton value={created.token} />
-          </div>
-          <div>
+        <Alert>
+          <KeyRound />
+          <AlertTitle>Copy the token for {created.name} now</AlertTitle>
+          <AlertDescription>
+            It will not be shown again.
+            <div className="mt-2 flex w-full items-center gap-1">
+              <code className="flex-1 truncate rounded-md bg-muted px-2 py-1 text-xs text-foreground">
+                {created.token}
+              </code>
+              <CopyButton value={created.token} />
+            </div>
+          </AlertDescription>
+          <AlertAction>
             <Button variant="ghost" size="sm" onClick={() => setCreated(null)}>
               Done
             </Button>
-          </div>
-        </div>
+          </AlertAction>
+        </Alert>
       )}
 
       {error ? (
@@ -158,7 +182,7 @@ export function TokenManager({
                     {t.scopes.length > 0 ? (
                       <div className="flex flex-wrap gap-1">
                         {t.scopes.map((scope) => (
-                          <Badge key={scope} variant="neutral">
+                          <Badge key={scope} variant="secondary">
                             {scope}
                           </Badge>
                         ))}
@@ -206,6 +230,12 @@ export function TokenManager({
   )
 }
 
+const expiryItems = [
+  { label: "In 30 days", value: "30" },
+  { label: "In 90 days", value: "90" },
+  { label: "In 1 year", value: "365" },
+]
+
 // The scopes a token can hold, grouped by what they act on. A scope only
 // narrows a token: it never grants more than its owner may do. Sync does not
 // imply read, so that a webhook token cannot download addons.
@@ -237,12 +267,13 @@ function ScopePicker({
   value: TokenScope[]
   onChange: (scopes: TokenScope[]) => void
 }) {
+  const id = useId()
   const toggle = (scope: TokenScope, on: boolean) =>
     onChange(on ? [...value, scope] : value.filter((s) => s !== scope))
 
   return (
-    <fieldset className="flex flex-col gap-1.5">
-      <legend className="mb-1.5 text-sm font-medium">Permissions</legend>
+    <FieldSet>
+      <FieldLegend variant="label">Permissions</FieldLegend>
       <div className="divide-y divide-border rounded-lg border border-border">
         {scopeGroups.map((group) => (
           <div
@@ -252,34 +283,29 @@ function ScopePicker({
             <span className="text-sm font-medium">{group.resource}</span>
             <div className="flex flex-col gap-2">
               {group.scopes.map((s) => (
-                <label key={s.scope} className="flex cursor-pointer gap-2">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 size-4 cursor-pointer accent-primary"
+                <Field key={s.scope} orientation="horizontal">
+                  <Checkbox
+                    id={`${id}-${s.scope}`}
                     checked={value.includes(s.scope)}
-                    onChange={(e) => toggle(s.scope, e.target.checked)}
+                    onCheckedChange={(checked) => toggle(s.scope, checked)}
                   />
-                  <span className="flex flex-col">
-                    <span className="text-sm">
-                      {s.label}{" "}
-                      <code className="text-xs text-muted-foreground">
+                  <FieldContent>
+                    <FieldLabel htmlFor={`${id}-${s.scope}`}>
+                      {s.label}
+                      <code className="text-xs font-normal text-muted-foreground">
                         {s.scope}
                       </code>
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {s.description}
-                    </span>
-                  </span>
-                </label>
+                    </FieldLabel>
+                    <FieldDescription>{s.description}</FieldDescription>
+                  </FieldContent>
+                </Field>
               ))}
             </div>
           </div>
         ))}
       </div>
-      {value.length === 0 && (
-        <p className="text-xs text-destructive">Choose at least one.</p>
-      )}
-    </fieldset>
+      {value.length === 0 && <FieldError>Choose at least one.</FieldError>}
+    </FieldSet>
   )
 }
 
@@ -287,6 +313,6 @@ function TokenExpiry({ expiresAt }: { expiresAt?: string | null }) {
   const [now] = useState(() => Date.now())
   if (!expiresAt) return "never"
   const date = new Date(expiresAt)
-  if (date.getTime() <= now) return <Badge variant="danger">expired</Badge>
+  if (date.getTime() <= now) return <Badge variant="destructive">expired</Badge>
   return formatDate(date)
 }

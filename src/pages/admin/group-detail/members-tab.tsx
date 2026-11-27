@@ -6,6 +6,10 @@ import {
   ConfirmDialog,
   EmptyRow,
   Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   SkeletonRows,
   Table,
   TBody,
@@ -34,7 +38,12 @@ export function GroupMembersTab() {
     [users],
   )
   const memberIDs = new Set((members ?? []).map((m) => m.user_id))
-  const availableUsers = (users ?? []).filter((u) => !memberIDs.has(u.id))
+  const userItems = (users ?? [])
+    .filter((u) => !memberIDs.has(u.id))
+    .map((u) => ({
+      label: u.username ? `${u.email} (${u.username})` : u.email,
+      value: u.id,
+    }))
 
   const handleAddMember = (e: FormEvent) => {
     e.preventDefault()
@@ -52,17 +61,20 @@ export function GroupMembersTab() {
     >
       <form onSubmit={handleAddMember} className="flex gap-2">
         <Select
-          aria-label="User"
-          value={memberToAdd}
-          onChange={(e) => setMemberToAdd(e.target.value)}
-          className="flex-1"
+          items={userItems}
+          value={memberToAdd || null}
+          onValueChange={(v) => setMemberToAdd(v ?? "")}
         >
-          <option value="">Select a user</option>
-          {availableUsers.map((u) => (
-            <option key={u.id} value={u.id}>
-              {u.email} {u.username ? `(${u.username})` : ""}
-            </option>
-          ))}
+          <SelectTrigger aria-label="User" className="flex-1">
+            <SelectValue placeholder="Select a user" />
+          </SelectTrigger>
+          <SelectContent>
+            {userItems.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
         </Select>
         <Button
           type="submit"

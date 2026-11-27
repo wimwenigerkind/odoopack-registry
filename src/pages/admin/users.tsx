@@ -60,18 +60,20 @@ export default function AdminUsersPage() {
                     ) : (
                       <div className="flex flex-wrap gap-1">
                         {u.groups.map((g) => (
-                          <Link key={g.id} to={`/admin/groups/${g.id}`}>
-                            <Badge variant="neutral" className="hover:bg-foreground/10">
-                              {g.name}
-                            </Badge>
-                          </Link>
+                          <Badge
+                            key={g.id}
+                            variant="secondary"
+                            render={<Link to={`/admin/groups/${g.id}`} />}
+                          >
+                            {g.name}
+                          </Badge>
                         ))}
                       </div>
                     )}
                   </TD>
                   <TD>
                     {u.is_admin ? (
-                      <Badge variant="accent">admin</Badge>
+                      <Badge variant="default">admin</Badge>
                     ) : (
                       <span className="text-muted-foreground">user</span>
                     )}

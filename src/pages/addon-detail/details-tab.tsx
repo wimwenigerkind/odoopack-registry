@@ -155,7 +155,7 @@ function RequiresSection({ versions }: { versions: AddonVersion[] }) {
                 </TD>
                 <TD>
                   {dep.access === "external" ? (
-                    <Badge variant="neutral">external</Badge>
+                    <Badge variant="secondary">external</Badge>
                   ) : dep.access === "forbidden" ? (
                     <Badge variant="warning">private</Badge>
                   ) : (

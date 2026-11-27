@@ -9,11 +9,13 @@ import {
   buttonVariants,
   Card,
   Field,
-  FormError,
+  FieldDescription,
+  FieldLabel,
   Input,
-  Select,
   PageSpinner,
 } from "@/components/ui"
+import { FormError } from "@/components/form-error"
+import { VisibilitySelect } from "@/components/visibility-select"
 import { QueryError } from "@/components/query-error"
 import { useAddon } from "@/hooks/addons/use-addon"
 import { useUpdateAddon } from "@/hooks/addons/use-update-addon"
@@ -68,11 +70,8 @@ function EditForm({ addon }: { addon: Addon }) {
         <Card className="p-5 lg:col-span-2">
           <h2 className="mb-4 font-medium">Addon settings</h2>
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            <Field
-              label="Name"
-              htmlFor="name"
-              hint="The addon's unique name, e.g. vendor/name. Changing it updates how it is installed."
-            >
+            <Field>
+              <FieldLabel htmlFor="name">Name</FieldLabel>
               <Input
                 id="name"
                 required
@@ -80,34 +79,28 @@ function EditForm({ addon }: { addon: Addon }) {
                 onChange={(e) => setName(e.target.value)}
                 placeholder="vendor/name"
               />
+              <FieldDescription>The addon's unique name, e.g. vendor/name. Changing it updates how it is installed.</FieldDescription>
             </Field>
 
-            <Field
-              label="Subpath"
-              htmlFor="subpath"
-              hint="Path to the module inside the repo. Leave empty if the manifest is at the repo root."
-            >
+            <Field>
+              <FieldLabel htmlFor="subpath">Subpath</FieldLabel>
               <Input
                 id="subpath"
                 value={subpath}
                 onChange={(e) => setSubpath(e.target.value)}
                 placeholder="addons/my_module"
               />
+              <FieldDescription>Path to the module inside the repo. Leave empty if the manifest is at the repo root.</FieldDescription>
             </Field>
 
-            <Field
-              label="Visibility"
-              htmlFor="visibility"
-              hint="Public addons are visible to everyone. Private addons are restricted to you and granted groups."
-            >
-              <Select
+            <Field>
+              <FieldLabel htmlFor="visibility">Visibility</FieldLabel>
+              <VisibilitySelect
                 id="visibility"
                 value={visibility}
-                onChange={(e) => setVisibility(e.target.value as Visibility)}
-              >
-                <option value="public">Public</option>
-                <option value="private">Private</option>
-              </Select>
+                onChange={setVisibility}
+              />
+              <FieldDescription>Public addons are visible to everyone. Private addons are restricted to you and granted groups.</FieldDescription>
             </Field>
 
             <FormError error={update.error} />

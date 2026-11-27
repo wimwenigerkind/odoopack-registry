@@ -6,7 +6,6 @@ import {
   Button,
   ConfirmDialog,
   EmptyRow,
-  FormError,
   Input,
   SkeletonRows,
   Table,
@@ -16,6 +15,7 @@ import {
   THead,
   TR,
 } from "@/components/ui"
+import { FormError } from "@/components/form-error"
 import { PageHeader } from "@/components/page-header"
 import { QueryError } from "@/components/query-error"
 import {

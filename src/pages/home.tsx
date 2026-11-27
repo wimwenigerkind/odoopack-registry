@@ -5,8 +5,17 @@ import {
   Button,
   buttonVariants,
   Card,
-  EmptyState,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
   Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Skeleton,
 } from "@/components/ui"
 import { PageHeader } from "@/components/page-header"
@@ -30,6 +39,10 @@ export default function HomePage() {
     series && !(seriesOptions ?? []).includes(series)
       ? [series, ...(seriesOptions ?? [])]
       : (seriesOptions ?? [])
+  const seriesItems = [
+    { label: "All series", value: null },
+    ...seriesFilterOptions.map((s) => ({ label: s, value: s })),
+  ]
 
   const {
     data,
@@ -67,17 +80,20 @@ export default function HomePage() {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Select
-          aria-label="Odoo series"
-          value={series}
-          onChange={(e) => setParam("series", e.target.value)}
-          className="h-9 w-auto"
+          items={seriesItems}
+          value={series || null}
+          onValueChange={(v) => setParam("series", v ?? "")}
         >
-          <option value="">All series</option>
-          {seriesFilterOptions.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
+          <SelectTrigger aria-label="Odoo series">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {seriesItems.map((item) => (
+              <SelectItem key={item.label} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
         </Select>
         {!isLoading && addons.length > 0 && (
           <span className="text-sm text-muted-foreground">
@@ -92,25 +108,29 @@ export default function HomePage() {
       ) : error && addons.length === 0 ? (
         <QueryError error={error} what="addons" onRetry={refetch} />
       ) : addons.length === 0 ? (
-        <EmptyState
-          icon={Package}
-          title={q ? `No addons match "${q}"` : "No addons yet"}
-          description={
-            q || series
-              ? "Try a different search term or filter."
-              : user
-                ? "Register your first addon to get started."
-                : "Nothing to browse yet."
-          }
-          action={
-            !q && !series && user ? (
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Package />
+            </EmptyMedia>
+            <EmptyTitle>{q ? `No addons match "${q}"` : "No addons yet"}</EmptyTitle>
+            <EmptyDescription>
+              {q || series
+                ? "Try a different search term or filter."
+                : user
+                  ? "Register your first addon to get started."
+                  : "Nothing to browse yet."}
+            </EmptyDescription>
+          </EmptyHeader>
+          {!q && !series && user && (
+            <EmptyContent>
               <Link to="/addons/new" className={buttonVariants()}>
                 <Plus className="size-4" />
                 Register addon
               </Link>
-            ) : undefined
-          }
-        />
+            </EmptyContent>
+          )}
+        </Empty>
       ) : (
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
@@ -146,7 +166,7 @@ function AddonCard({ addon }: { addon: Addon }) {
 
   return (
     <Link to={`/addons/${addon.id}`} className="group block h-full">
-      <Card className="flex h-full flex-col gap-4 p-5 transition-all hover:border-primary/50 hover:shadow-sm">
+      <Card className="flex h-full flex-col gap-4 p-5 transition-all hover:ring-primary/50 hover:shadow-sm">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
@@ -175,7 +195,7 @@ function AddonCard({ addon }: { addon: Addon }) {
         {seriesList.length > 0 && (
           <div className="flex flex-wrap gap-1">
             {seriesList.map((s) => (
-              <Badge key={s} variant="accent">
+              <Badge key={s} variant="default">
                 {s}
               </Badge>
             ))}

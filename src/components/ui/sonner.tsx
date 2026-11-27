@@ -1,15 +1,25 @@
-"use client"
-
-import { useTheme } from "next-themes"
+import { useEffect, useState } from "react"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  const { theme = "system" } = useTheme()
+  const [dark, setDark] = useState(() =>
+    document.documentElement.classList.contains("dark"),
+  )
+
+  // lib/theme toggles the class; there is no theme context to read.
+  useEffect(() => {
+    const el = document.documentElement
+    const observer = new MutationObserver(() =>
+      setDark(el.classList.contains("dark")),
+    )
+    observer.observe(el, { attributes: true, attributeFilter: ["class"] })
+    return () => observer.disconnect()
+  }, [])
 
   return (
     <Sonner
-      theme={theme as ToasterProps["theme"]}
+      theme={dark ? "dark" : "light"}
       className="toaster group"
       icons={{
         success: (

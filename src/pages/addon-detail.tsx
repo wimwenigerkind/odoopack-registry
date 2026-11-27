@@ -1,6 +1,6 @@
 import { Boxes, FileText, Info, Pencil, RefreshCw } from "lucide-react"
 import { Link, Outlet, useParams } from "react-router"
-import { Avatar } from "@/components/avatar"
+import { UserAvatar } from "@/components/user-avatar"
 import { PageHeader } from "@/components/page-header"
 import { MetaCell } from "@/components/meta"
 import { TabNav } from "@/components/tab-nav"
@@ -73,11 +73,16 @@ export default function AddonDetailPage() {
       />
 
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Avatar hash={addon.repo?.owner?.gravatar_hash} size={20} />
+        <UserAvatar
+          hash={addon.repo?.owner?.gravatar_hash}
+          name={addon.repo?.owner?.username ?? "?"}
+          pixels={20}
+          className="size-5"
+        />
         {addon.repo?.owner?.username ?? "-"}
       </div>
 
-      <Card className="divide-y divide-border sm:flex sm:divide-x sm:divide-y-0">
+      <Card className="gap-0 divide-y divide-border py-0 sm:flex-row sm:divide-x sm:divide-y-0">
         <MetaCell label="Latest version" value={latest?.version ?? "-"} />
         <MetaCell
           label="Series"

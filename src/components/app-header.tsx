@@ -1,7 +1,7 @@
 import { LogOut, Search, Shield, User } from "lucide-react"
 import { useState } from "react"
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router"
-import { Avatar } from "@/components/avatar"
+import { UserAvatar } from "@/components/user-avatar"
 import { ThemeToggle } from "@/components/theme-toggle"
 import {
   buttonVariants,
@@ -56,7 +56,7 @@ function UserMenu() {
         className="shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
         aria-label="Account menu"
       >
-        <Avatar hash={user.gravatar_hash} size={32} />
+        <UserAvatar hash={user.gravatar_hash} name={displayName} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-44">
         <DropdownMenuGroup>

@@ -8,11 +8,20 @@ import {
   buttonVariants,
   Card,
   Field,
-  FormError,
+  FieldDescription,
+  FieldLabel,
   Input,
-  Select,
   PageSpinner,
+  RadioGroup,
+  RadioGroupItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from "@/components/ui"
+import { FormError } from "@/components/form-error"
+import { VisibilitySelect } from "@/components/visibility-select"
 import { useRegisterAddon } from "@/hooks/addons/use-register-addon"
 import { useMe } from "@/hooks/auth/use-me"
 import { useIntegrations } from "@/hooks/integrations/use-integrations"
@@ -71,6 +80,14 @@ function NewAddonForm({
   const [visibility, setVisibility] = useState<Visibility>("public")
 
   const selectedRepo = repos.find((r) => r.id === selectedRepoID)
+  const repoItems = repos.map((r) => ({
+    label: `${r.git_url} (${r.default_branch})`,
+    value: r.id,
+  }))
+  const integrationItems = [
+    { label: "None (anonymous clone)", value: null },
+    ...integrations.map((i) => ({ label: integrationLabel(i), value: i.id })),
+  ]
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault()
@@ -138,49 +155,52 @@ function NewAddonForm({
           <h2 className="font-medium">Repository</h2>
 
           {hasRepos && (
-            <div className="flex gap-4 text-sm">
-              <label className="flex items-center gap-2">
-                <input
-                  type="radio"
-                  name="repo-mode"
-                  className="accent-primary"
-                  checked={repoMode === "existing"}
-                  onChange={() => setRepoMode("existing")}
-                />
-                Use existing repo
-              </label>
-              <label className="flex items-center gap-2">
-                <input
-                  type="radio"
-                  name="repo-mode"
-                  className="accent-primary"
-                  checked={repoMode === "new"}
-                  onChange={() => setRepoMode("new")}
-                />
-                Register new repo
-              </label>
-            </div>
+            <RadioGroup
+              aria-label="Repository"
+              value={repoMode}
+              onValueChange={(v) => setRepoMode(v as RepoMode)}
+              className="flex gap-4"
+            >
+              <Field orientation="horizontal">
+                <RadioGroupItem id="repo-existing" value="existing" />
+                <FieldLabel htmlFor="repo-existing" className="font-normal">
+                  Use existing repo
+                </FieldLabel>
+              </Field>
+              <Field orientation="horizontal">
+                <RadioGroupItem id="repo-new" value="new" />
+                <FieldLabel htmlFor="repo-new" className="font-normal">
+                  Register new repo
+                </FieldLabel>
+              </Field>
+            </RadioGroup>
           )}
 
           {repoMode === "existing" && hasRepos ? (
-            <Field label="Repo" htmlFor="repo">
+            <Field>
+              <FieldLabel htmlFor="repo">Repo</FieldLabel>
               <Select
-                id="repo"
+                items={repoItems}
                 required
-                value={selectedRepoID}
-                onChange={(e) => setSelectedRepoID(e.target.value)}
+                value={selectedRepoID || null}
+                onValueChange={(v) => setSelectedRepoID(v ?? "")}
               >
-                <option value="">Select a repo</option>
-                {repos.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.git_url} ({r.default_branch})
-                  </option>
-                ))}
+                <SelectTrigger id="repo" className="w-full">
+                  <SelectValue placeholder="Select a repo" />
+                </SelectTrigger>
+                <SelectContent>
+                  {repoItems.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
               </Select>
             </Field>
           ) : (
             <>
-              <Field label="Git URL" htmlFor="git-url">
+              <Field>
+                <FieldLabel htmlFor="git-url">Git URL</FieldLabel>
                 <Input
                   id="git-url"
                   required
@@ -189,25 +209,31 @@ function NewAddonForm({
                   placeholder="https://git.example.com/org/repo.git"
                 />
               </Field>
-              <Field label="Default branch" htmlFor="default-branch">
+              <Field>
+                <FieldLabel htmlFor="default-branch">Default branch</FieldLabel>
                 <Input
                   id="default-branch"
                   value={defaultBranch}
                   onChange={(e) => setDefaultBranch(e.target.value)}
                 />
               </Field>
-              <Field label="Integration" htmlFor="integration">
+              <Field>
+                <FieldLabel htmlFor="integration">Integration</FieldLabel>
                 <Select
-                  id="integration"
-                  value={integrationID}
-                  onChange={(e) => setIntegrationID(e.target.value)}
+                  items={integrationItems}
+                  value={integrationID || null}
+                  onValueChange={(v) => setIntegrationID(v ?? "")}
                 >
-                  <option value="">None (anonymous clone)</option>
-                  {integrations.map((i) => (
-                    <option key={i.id} value={i.id}>
-                      {integrationLabel(i)}
-                    </option>
-                  ))}
+                  <SelectTrigger id="integration" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {integrationItems.map((item) => (
+                      <SelectItem key={item.label} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
                 </Select>
               </Field>
             </>
@@ -216,7 +242,8 @@ function NewAddonForm({
 
         <Card className="flex flex-col gap-4 p-5">
           <h2 className="font-medium">Addon</h2>
-          <Field label="Name" htmlFor="name">
+          <Field>
+            <FieldLabel htmlFor="name">Name</FieldLabel>
             <Input
               id="name"
               required
@@ -225,27 +252,23 @@ function NewAddonForm({
               placeholder="vendor/name"
             />
           </Field>
-          <Field
-            label="Subpath"
-            htmlFor="subpath"
-            hint="Leave empty if the manifest is at the repo root."
-          >
+          <Field>
+            <FieldLabel htmlFor="subpath">Subpath</FieldLabel>
             <Input
               id="subpath"
               value={subpath}
               onChange={(e) => setSubpath(e.target.value)}
               placeholder="addons/my_module"
             />
+            <FieldDescription>Leave empty if the manifest is at the repo root.</FieldDescription>
           </Field>
-          <Field label="Visibility" htmlFor="visibility">
-            <Select
+          <Field>
+            <FieldLabel htmlFor="visibility">Visibility</FieldLabel>
+            <VisibilitySelect
               id="visibility"
               value={visibility}
-              onChange={(e) => setVisibility(e.target.value as Visibility)}
-            >
-              <option value="public">Public</option>
-              <option value="private">Private</option>
-            </Select>
+              onChange={setVisibility}
+            />
           </Field>
         </Card>
 

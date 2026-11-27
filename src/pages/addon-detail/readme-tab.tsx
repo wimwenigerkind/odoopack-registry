@@ -1,6 +1,13 @@
 import { useMemo, useState } from "react"
 import { useOutletContext } from "react-router"
-import { Select, Skeleton } from "@/components/ui"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Skeleton,
+} from "@/components/ui"
 import { QueryError } from "@/components/query-error"
 import { Section } from "@/components/section"
 import { useAddonReadme } from "@/hooks/addons/use-addon-readme"
@@ -20,17 +27,17 @@ export function AddonReadmeTab() {
       title="README"
       actions={
         readable.length > 0 && (
-          <Select
-            aria-label="Version"
-            value={version}
-            onChange={(e) => setSelected(e.target.value)}
-            className="h-8 w-auto py-1 text-sm"
-          >
-            {readable.map((v) => (
-              <option key={v.id} value={v.version}>
-                {v.version}
-              </option>
-            ))}
+          <Select value={version} onValueChange={(v) => v && setSelected(v)}>
+            <SelectTrigger aria-label="Version">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {readable.map((v) => (
+                <SelectItem key={v.id} value={v.version}>
+                  {v.version}
+                </SelectItem>
+              ))}
+            </SelectContent>
           </Select>
         )
       }
