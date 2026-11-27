@@ -45,7 +45,7 @@ func New(d Deps) (*gin.Engine, error) {
 	versionRepo := repository.NewAddonVersionRepository(d.DB)
 	userRepo := repository.NewUserRepository(d.DB)
 	groupRepo := repository.NewGroupRepository(d.DB)
-	tokenRepo := repository.NewApiTokenRepository(d.DB)
+	tokenRepo := repository.NewAPITokenRepository(d.DB)
 	syncTriggerRepo := repository.NewSyncTriggerRepository(d.DB)
 	integrationRepo := repository.NewIntegrationRepository(d.DB, d.Cipher)
 	queue := worker.NewQueue(d.DB)

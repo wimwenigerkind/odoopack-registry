@@ -89,7 +89,7 @@ func CloneAndZipAtSHA(ctx context.Context, url string, env []string, sha, rootDi
 	defer func() { _ = os.RemoveAll(tmp) }()
 
 	src := filepath.Join(tmp, "src")
-	if err := os.MkdirAll(src, 0o755); err != nil {
+	if err := os.MkdirAll(src, 0o750); err != nil {
 		return ArchiveResult{}, err
 	}
 	if err := runGit(ctx, src, nil, "init", "-q"); err != nil {
@@ -267,7 +267,7 @@ const waitDelay = 5 * time.Second
 
 func gitCommand(ctx context.Context, workdir string, env []string, args ...string) *exec.Cmd {
 	// A redirect would send git to a host that never passed checkRemote.
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "http.followRedirects=false"}, args...)...)
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "http.followRedirects=false"}, args...)...) //nolint:gosec // no shell; the remote passed checkRemote
 	if workdir != "" {
 		cmd.Dir = workdir
 	}
@@ -309,7 +309,7 @@ func streamGit(ctx context.Context, workdir string, env []string, stdout io.Writ
 }
 
 func sha256File(path string) (string, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // a file in our own temp directory
 	if err != nil {
 		return "", err
 	}

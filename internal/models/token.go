@@ -6,9 +6,9 @@ import (
 	"github.com/google/uuid"
 )
 
-// ApiToken keeps only the sha256 of the token; Prefix and LastFour are stored
+// APIToken keeps only the sha256 of the token; Prefix and LastFour are stored
 // at creation because the hash cannot give them back.
-type ApiToken struct {
+type APIToken struct {
 	Base
 	UserID    uuid.UUID `gorm:"not null;index" json:"user_id"`
 	Name      string    `gorm:"not null" json:"name"`

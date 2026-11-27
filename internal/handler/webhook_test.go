@@ -16,9 +16,9 @@ import (
 	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 )
 
-type fakeTokens map[string]models.ApiToken
+type fakeTokens map[string]models.APIToken
 
-func (f fakeTokens) GetByHash(hash string) (*models.ApiToken, error) {
+func (f fakeTokens) GetByHash(hash string) (*models.APIToken, error) {
 	tok, ok := f[hash]
 	if !ok {
 		return nil, nil

@@ -1,14 +1,76 @@
 version: "2"
 
+run:
+  timeout: 5m
+
 linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - staticcheck
+    - ineffassign
+    - unused
+    - bodyclose
+    - noctx
+    - errorlint
+    - gosec
+    - revive
   settings:
     errcheck:
       exclude-functions:
         # c.Error only collects the error for problem.Handler; the value it
         # returns is the same error wrapped for gin.
         - (*github.com/gin-gonic/gin.Context).Error
+    gosec:
+      excludes:
+        # Duplicates errcheck, which is configured and understands defer.
+        - G104
+        # Integer conversions between sizes are flagged even where the range
+        # is bounded by the domain (ports, batch sizes, shard indexes).
+        - G115
+        # math/rand is used for retry jitter, never for secrets.
+        - G404
+    revive:
+      # No package or exported-symbol comment rules: the repository keeps
+      # comments for non-obvious decisions only.
+      rules:
+        - name: blank-imports
+        - name: context-as-argument
+        - name: context-keys-type
+        - name: dot-imports
+        - name: error-naming
+        - name: error-return
+        - name: error-strings
+        - name: errorf
+        - name: increment-decrement
+        - name: indent-error-flow
+        - name: range
+        - name: receiver-naming
+        - name: superfluous-else
+        - name: time-naming
+        - name: unreachable-code
+        - name: unused-parameter
+        - name: var-declaration
+        - name: var-naming
   exclusions:
     # npm packages may ship Go files (node_modules/flatted/golang) once the
     # frontend is installed; they are not ours to lint.
     paths:
       - node_modules
+    presets:
+      - comments
+      - std-error-handling
+    rules:
+      # Tests build throwaway credentials, open files and ignore cleanup errors
+      # on purpose.
+      - path: _test\.go
+        linters:
+          - gosec
+          - errcheck
+          - noctx
+
+formatters:
+  enable:
+    - gofmt
+    - goimports

@@ -13,10 +13,10 @@ import (
 )
 
 type TokenHandler struct {
-	tokens *repository.ApiTokenRepository
+	tokens *repository.APITokenRepository
 }
 
-func NewTokenHandler(tokens *repository.ApiTokenRepository) *TokenHandler {
+func NewTokenHandler(tokens *repository.APITokenRepository) *TokenHandler {
 	return &TokenHandler{tokens: tokens}
 }
 
@@ -31,11 +31,11 @@ type createTokenRequest struct {
 
 // createTokenResponse is the only response that carries the plain token.
 type createTokenResponse struct {
-	models.ApiToken
+	models.APIToken
 	Token string `json:"token"`
 }
 
-func newApiToken(userID uuid.UUID, req createTokenRequest, plain string, now time.Time) models.ApiToken {
+func newAPIToken(userID uuid.UUID, req createTokenRequest, plain string, now time.Time) models.APIToken {
 	prefix, lastFour := apitoken.DisplayParts(plain)
 	days := req.ExpiresInDays
 	if days == 0 {
@@ -44,7 +44,7 @@ func newApiToken(userID uuid.UUID, req createTokenRequest, plain string, now tim
 	expiresAt := now.AddDate(0, 0, days)
 	scopes := slices.Clone(req.Scopes)
 	slices.Sort(scopes)
-	return models.ApiToken{
+	return models.APIToken{
 		UserID:    userID,
 		Name:      req.Name,
 		TokenHash: apitoken.Hash(plain),
@@ -73,12 +73,12 @@ func (h *TokenHandler) Create(c *gin.Context) {
 		return
 	}
 
-	tok := newApiToken(userID, req, plain, time.Now())
+	tok := newAPIToken(userID, req, plain, time.Now())
 	if err := h.tokens.Create(&tok); err != nil {
 		c.Error(internal(err))
 		return
 	}
-	c.JSON(http.StatusCreated, createTokenResponse{ApiToken: tok, Token: plain})
+	c.JSON(http.StatusCreated, createTokenResponse{APIToken: tok, Token: plain})
 }
 
 func (h *TokenHandler) List(c *gin.Context) {

@@ -101,14 +101,14 @@ func startHealthServer(ctx context.Context, addr string, db *gorm.DB) {
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
 	})
 
-	srv := &http.Server{Addr: addr, Handler: mux}
+	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		slog.Info("starting worker health server", "addr", addr)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			slog.Error("worker health server failed", "error", err)
 		}
 	}()
-	go func() {
+	go func() { //nolint:gosec // ctx is done here; the shutdown needs a deadline of its own
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()

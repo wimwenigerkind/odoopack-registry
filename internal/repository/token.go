@@ -9,26 +9,26 @@ import (
 	"gorm.io/gorm"
 )
 
-type ApiTokenRepository struct {
+type APITokenRepository struct {
 	db *gorm.DB
 }
 
-func NewApiTokenRepository(db *gorm.DB) *ApiTokenRepository {
-	return &ApiTokenRepository{db: db}
+func NewAPITokenRepository(db *gorm.DB) *APITokenRepository {
+	return &APITokenRepository{db: db}
 }
 
-func (r *ApiTokenRepository) Create(token *models.ApiToken) error {
+func (r *APITokenRepository) Create(token *models.APIToken) error {
 	return r.db.Create(token).Error
 }
 
-func (r *ApiTokenRepository) ListByUser(userID uuid.UUID) ([]models.ApiToken, error) {
-	var tokens []models.ApiToken
+func (r *APITokenRepository) ListByUser(userID uuid.UUID) ([]models.APIToken, error) {
+	var tokens []models.APIToken
 	err := r.db.Where("user_id = ?", userID).Order("created_at DESC").Find(&tokens).Error
 	return tokens, err
 }
 
-func (r *ApiTokenRepository) GetByHash(hash string) (*models.ApiToken, error) {
-	var token models.ApiToken
+func (r *APITokenRepository) GetByHash(hash string) (*models.APIToken, error) {
+	var token models.APIToken
 	err := r.db.Where("token_hash = ?", hash).First(&token).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrNotFound
@@ -39,8 +39,8 @@ func (r *ApiTokenRepository) GetByHash(hash string) (*models.ApiToken, error) {
 	return &token, nil
 }
 
-func (r *ApiTokenRepository) Delete(id, userID uuid.UUID) error {
-	res := r.db.Where("id = ? AND user_id = ?", id, userID).Delete(&models.ApiToken{})
+func (r *APITokenRepository) Delete(id, userID uuid.UUID) error {
+	res := r.db.Where("id = ? AND user_id = ?", id, userID).Delete(&models.APIToken{})
 	if res.Error != nil {
 		return res.Error
 	}
@@ -50,9 +50,9 @@ func (r *ApiTokenRepository) Delete(id, userID uuid.UUID) error {
 	return nil
 }
 
-func (r *ApiTokenRepository) TouchLastUsed(id uuid.UUID, now time.Time) error {
+func (r *APITokenRepository) TouchLastUsed(id uuid.UUID, now time.Time) error {
 	cutoff := now.Add(-1 * time.Minute)
-	return r.db.Model(&models.ApiToken{}).
+	return r.db.Model(&models.APIToken{}).
 		Where("id = ? AND (last_used_at IS NULL OR last_used_at < ?)", id, cutoff).
 		Update("last_used_at", now).Error
 }

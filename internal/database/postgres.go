@@ -32,7 +32,7 @@ var schema = []any{
 	&models.Group{},
 	&models.GroupMembership{},
 	&models.GroupAddonAccess{},
-	&models.ApiToken{},
+	&models.APIToken{},
 }
 
 func Connect(dsn string) (*gorm.DB, error) {
@@ -81,7 +81,7 @@ func discardConn(conn *gorm.DB) {
 }
 
 func migrate(db *gorm.DB, cipher *crypto.Cipher) error {
-	if err := hashLegacyApiTokens(db); err != nil {
+	if err := hashLegacyAPITokens(db); err != nil {
 		return fmt.Errorf("failed to hash legacy api tokens: %w", err)
 	}
 	if err := dedupeActiveSyncJobs(db); err != nil {

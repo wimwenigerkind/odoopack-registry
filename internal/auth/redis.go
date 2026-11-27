@@ -57,7 +57,7 @@ func (h *redisHealth) observe(err error) error {
 // newRedisClient refuses to start without Redis: sessions and the OAuth state
 // live there, so a web binary without it could not sign anybody in. An outage
 // after the start only degrades the routes that need a session.
-func newRedisClient(url string, health *redisHealth) (*redis.Client, error) {
+func newRedisClient(url string) (*redis.Client, error) {
 	opt, err := redis.ParseURL(url)
 	if err != nil {
 		return nil, fmt.Errorf("auth: parse redis url: %w", err)

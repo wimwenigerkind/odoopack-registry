@@ -20,7 +20,7 @@ func NewLocalStorage(root string) (*LocalStorage, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(abs, 0755); err != nil {
+	if err := os.MkdirAll(abs, 0750); err != nil {
 		return nil, err
 	}
 	return &LocalStorage{root: abs}, nil
@@ -43,7 +43,7 @@ func (s *LocalStorage) Put(_ context.Context, key string, r io.Reader, _ PutOpti
 		return err
 	}
 	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0750); err != nil {
 		return err
 	}
 	// Readers may open the key while a Put runs, so the content goes to a
@@ -87,7 +87,7 @@ func syncDir(dir string) error {
 	if runtime.GOOS == "windows" {
 		return nil
 	}
-	d, err := os.Open(dir)
+	d, err := os.Open(dir) //nolint:gosec // resolve keeps the path inside root
 	if err != nil {
 		return err
 	}
@@ -103,7 +103,7 @@ func (s *LocalStorage) Get(_ context.Context, key string) (io.ReadCloser, error)
 	if err != nil {
 		return nil, err
 	}
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // resolve keeps the path inside root
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, ErrNotFound
 	}

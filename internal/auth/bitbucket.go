@@ -17,7 +17,7 @@ const ProviderTypeBitbucket ProviderType = "bitbucket"
 
 var bitbucketOrigin = &url.URL{Scheme: "https", Host: "bitbucket.org"}
 
-var bitbucketEndpoint = oauth2.Endpoint{
+var bitbucketEndpoint = oauth2.Endpoint{ //nolint:gosec // public endpoints, no credentials
 	AuthURL:   "https://bitbucket.org/site/oauth2/authorize",
 	TokenURL:  "https://bitbucket.org/site/oauth2/access_token",
 	AuthStyle: oauth2.AuthStyleInHeader,

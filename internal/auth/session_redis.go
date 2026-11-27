@@ -20,7 +20,7 @@ type redisSessionStore struct {
 
 func NewRedisSessionStore(url string) (SessionStore, error) {
 	health := &redisHealth{store: "session"}
-	client, err := newRedisClient(url, health)
+	client, err := newRedisClient(url)
 	if err != nil {
 		return nil, err
 	}

@@ -21,7 +21,7 @@ func TestGitStopsAtTheContextDeadline(t *testing.T) {
 	SkipRemoteCheck(t)
 
 	release := make(chan struct{})
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		select {
 		case <-release:
 		case <-r.Context().Done():

@@ -6,13 +6,13 @@ import (
 	"gorm.io/gorm"
 )
 
-// hashLegacyApiTokens replaces the plain token column of api_tokens with its
+// hashLegacyAPITokens replaces the plain token column of api_tokens with its
 // sha256, so tokens issued before hashing keep working. It runs before
 // AutoMigrate, which can neither add a NOT NULL column to a table with rows nor
 // drop a column. A database without the plain column (fresh, or already
 // migrated) is left alone, and Postgres runs the DDL inside the transaction, so
 // a failed run leaves the table as it was.
-func hashLegacyApiTokens(db *gorm.DB) error {
+func hashLegacyAPITokens(db *gorm.DB) error {
 	const table = "api_tokens"
 	return db.Transaction(func(tx *gorm.DB) error {
 		m := tx.Migrator()

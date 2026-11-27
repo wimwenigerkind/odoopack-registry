@@ -52,7 +52,7 @@ func TestRedirectIsNotFollowed(t *testing.T) {
 	SkipRemoteCheck(t)
 
 	var hits atomic.Int32
-	target := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	target := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		hits.Add(1)
 		http.Error(w, "forbidden", http.StatusForbidden)
 	}))

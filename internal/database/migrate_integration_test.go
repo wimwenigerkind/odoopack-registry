@@ -64,11 +64,11 @@ func TestMigrateConcurrently(t *testing.T) {
 	}
 	c := testCipher(t, 1)
 
-	if err := db.AutoMigrate(&legacyApiToken{}, &models.OAuthIntegration{}); err != nil {
+	if err := db.AutoMigrate(&legacyAPIToken{}, &models.OAuthIntegration{}); err != nil {
 		t.Fatal(err)
 	}
 	const plain = "odp_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-	legacyToken := legacyApiToken{UserID: uuid.New(), Name: "acme laptop", Token: plain}
+	legacyToken := legacyAPIToken{UserID: uuid.New(), Name: "acme laptop", Token: plain}
 	if err := db.Create(&legacyToken).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func TestMigrateConcurrently(t *testing.T) {
 	if db.Migrator().HasColumn("api_tokens", "token") {
 		t.Error("plain token column still exists")
 	}
-	if _, err := repository.NewApiTokenRepository(db).GetByHash(apitoken.Hash(plain)); err != nil {
+	if _, err := repository.NewAPITokenRepository(db).GetByHash(apitoken.Hash(plain)); err != nil {
 		t.Errorf("legacy token not found by hash: %v", err)
 	}
 	access, _ := storedTokens(t, db, integration.ID)

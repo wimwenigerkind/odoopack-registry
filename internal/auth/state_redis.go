@@ -19,7 +19,7 @@ type redisStateStore struct {
 
 func NewRedisStateStore(url string) (StateStore, error) {
 	health := &redisHealth{store: "oauth state"}
-	client, err := newRedisClient(url, health)
+	client, err := newRedisClient(url)
 	if err != nil {
 		return nil, err
 	}

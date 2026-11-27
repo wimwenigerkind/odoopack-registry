@@ -106,7 +106,7 @@ func OptionalAuth(sessions auth.SessionStore) gin.HandlerFunc {
 
 // TokenStore is the part of the token repository that bearer authentication needs.
 type TokenStore interface {
-	GetByHash(hash string) (*models.ApiToken, error)
+	GetByHash(hash string) (*models.APIToken, error)
 	TouchLastUsed(id uuid.UUID, now time.Time) error
 }
 

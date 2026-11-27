@@ -13,7 +13,7 @@ type Base struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-func (b *Base) BeforeCreate(tx *gorm.DB) error {
+func (b *Base) BeforeCreate(_ *gorm.DB) error {
 	if b.ID == uuid.Nil {
 		b.ID = uuid.New()
 	}

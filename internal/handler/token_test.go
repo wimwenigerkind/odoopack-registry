@@ -14,11 +14,11 @@ import (
 
 const plainToken = "odp_pat_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
-func TestNewApiToken(t *testing.T) {
+func TestNewAPIToken(t *testing.T) {
 	now := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
 	userID := uuid.New()
 
-	tok := newApiToken(userID, createTokenRequest{Name: "ci", Scopes: []string{"addons:sync", "addons:read", "addons:sync"}, ExpiresInDays: 30}, plainToken, now)
+	tok := newAPIToken(userID, createTokenRequest{Name: "ci", Scopes: []string{"addons:sync", "addons:read", "addons:sync"}, ExpiresInDays: 30}, plainToken, now)
 	if tok.UserID != userID || tok.Name != "ci" {
 		t.Errorf("owner or name not taken over: %+v", tok)
 	}
@@ -35,7 +35,7 @@ func TestNewApiToken(t *testing.T) {
 		t.Errorf("ExpiresAt = %v, want %v", tok.ExpiresAt, want)
 	}
 
-	tok = newApiToken(userID, createTokenRequest{Name: "ci"}, plainToken, now)
+	tok = newAPIToken(userID, createTokenRequest{Name: "ci"}, plainToken, now)
 	if want := now.AddDate(0, 0, apitoken.DefaultLifetimeDays); tok.ExpiresAt == nil || !tok.ExpiresAt.Equal(want) {
 		t.Errorf("token without expires_in_days expires at %v, want %v", tok.ExpiresAt, want)
 	}
@@ -69,9 +69,9 @@ func TestCreateTokenRequestValidation(t *testing.T) {
 }
 
 func TestTokenResponses(t *testing.T) {
-	tok := newApiToken(uuid.New(), createTokenRequest{Name: "ci"}, plainToken, time.Now())
+	tok := newAPIToken(uuid.New(), createTokenRequest{Name: "ci"}, plainToken, time.Now())
 
-	created, err := json.Marshal(createTokenResponse{ApiToken: tok, Token: plainToken})
+	created, err := json.Marshal(createTokenResponse{APIToken: tok, Token: plainToken})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -14,8 +14,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// legacyApiToken is api_tokens as it was before tokens were hashed.
-type legacyApiToken struct {
+// legacyAPIToken is api_tokens as it was before tokens were hashed.
+type legacyAPIToken struct {
 	models.Base
 	UserID     uuid.UUID `gorm:"not null;index"`
 	Name       string    `gorm:"not null"`
@@ -23,7 +23,7 @@ type legacyApiToken struct {
 	LastUsedAt *time.Time
 }
 
-func (legacyApiToken) TableName() string { return "api_tokens" }
+func (legacyAPIToken) TableName() string { return "api_tokens" }
 
 // testDB connects to an empty schema of its own, so a test can lay out a
 // legacy table before the first migration.
@@ -32,7 +32,7 @@ func testDB(t *testing.T) *gorm.DB {
 	return testdb.Open(t, Connect)
 }
 
-func TestMigrateCreatesApiTokens(t *testing.T) {
+func TestMigrateCreatesAPITokens(t *testing.T) {
 	db := testDB(t)
 	for run := range 2 {
 		if err := Migrate(db, nil); err != nil {
@@ -51,11 +51,11 @@ func TestMigrateCreatesApiTokens(t *testing.T) {
 
 func TestMigrateHashesLegacyTokens(t *testing.T) {
 	db := testDB(t)
-	if err := db.AutoMigrate(&legacyApiToken{}); err != nil {
+	if err := db.AutoMigrate(&legacyAPIToken{}); err != nil {
 		t.Fatal(err)
 	}
 	const plain = "odp_fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
-	legacy := legacyApiToken{UserID: uuid.New(), Name: "acme laptop", Token: plain}
+	legacy := legacyAPIToken{UserID: uuid.New(), Name: "acme laptop", Token: plain}
 	if err := db.Create(&legacy).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -69,10 +69,10 @@ func TestMigrateHashesLegacyTokens(t *testing.T) {
 	if db.Migrator().HasColumn("api_tokens", "token") {
 		t.Error("plain token column still exists")
 	}
-	if !db.Migrator().HasIndex(&models.ApiToken{}, "TokenHash") {
+	if !db.Migrator().HasIndex(&models.APIToken{}, "TokenHash") {
 		t.Error("token_hash has no index")
 	}
-	tok, err := repository.NewApiTokenRepository(db).GetByHash(apitoken.Hash(plain))
+	tok, err := repository.NewAPITokenRepository(db).GetByHash(apitoken.Hash(plain))
 	if err != nil {
 		t.Fatalf("legacy token not found by hash: %v", err)
 	}
@@ -80,7 +80,7 @@ func TestMigrateHashesLegacyTokens(t *testing.T) {
 		t.Errorf("migrated token = %+v", tok)
 	}
 
-	fresh := models.ApiToken{UserID: uuid.New(), Name: "acme ci", TokenHash: apitoken.Hash("odp_new"), Prefix: "odp_new", LastFour: "_new"}
+	fresh := models.APIToken{UserID: uuid.New(), Name: "acme ci", TokenHash: apitoken.Hash("odp_new"), Prefix: "odp_new", LastFour: "_new"}
 	if err := db.Create(&fresh).Error; err != nil {
 		t.Errorf("create after migration: %v", err)
 	}

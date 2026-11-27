@@ -16,12 +16,12 @@ import (
 )
 
 type fakeTokens struct {
-	byHash  map[string]models.ApiToken
+	byHash  map[string]models.APIToken
 	touched []uuid.UUID
 	err     error
 }
 
-func (f *fakeTokens) GetByHash(hash string) (*models.ApiToken, error) {
+func (f *fakeTokens) GetByHash(hash string) (*models.APIToken, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -47,7 +47,7 @@ func TestBearerToken(t *testing.T) {
 		expired = "odp_expired"
 		later   = "odp_later"
 	)
-	store := &fakeTokens{byHash: map[string]models.ApiToken{
+	store := &fakeTokens{byHash: map[string]models.APIToken{
 		apitoken.Hash(valid):   {Base: models.Base{ID: uuid.New()}, UserID: userID},
 		apitoken.Hash(expired): {Base: models.Base{ID: uuid.New()}, UserID: userID, ExpiresAt: &past},
 		apitoken.Hash(later):   {Base: models.Base{ID: uuid.New()}, UserID: userID, ExpiresAt: &future},
@@ -91,7 +91,7 @@ func TestRegistryAuth(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	userID := uuid.New()
 	past := time.Now().Add(-time.Hour)
-	store := &fakeTokens{byHash: map[string]models.ApiToken{
+	store := &fakeTokens{byHash: map[string]models.APIToken{
 		apitoken.Hash("odp_valid"):   {Base: models.Base{ID: uuid.New()}, UserID: userID, Scopes: []string{apitoken.ScopeAddonsRead}},
 		apitoken.Hash("odp_expired"): {Base: models.Base{ID: uuid.New()}, UserID: userID, Scopes: []string{apitoken.ScopeAddonsRead}, ExpiresAt: &past},
 		apitoken.Hash("odp_sync"):    {Base: models.Base{ID: uuid.New()}, UserID: userID, Scopes: []string{apitoken.ScopeAddonsSync}},
@@ -146,7 +146,7 @@ func TestRegistryAuth(t *testing.T) {
 func TestRegistryAuthPrincipal(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	userID, tokenID := uuid.New(), uuid.New()
-	store := &fakeTokens{byHash: map[string]models.ApiToken{
+	store := &fakeTokens{byHash: map[string]models.APIToken{
 		apitoken.Hash("odp_valid"): {Base: models.Base{ID: tokenID}, UserID: userID, Scopes: []string{apitoken.ScopeAddonsRead}},
 	}}
 	var got Principal
