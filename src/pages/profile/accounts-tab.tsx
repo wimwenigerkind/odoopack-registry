@@ -22,7 +22,8 @@ export function ProfileAccountsTab() {
   const identities = user?.identities ?? []
   const unlink = useUnlinkIdentity()
   const { data: providersData } = useProviders()
-  const providers = providersData?.providers ?? []
+  const linked = new Set(identities.map((i) => i.provider))
+  const providers = (providersData?.providers ?? []).filter((p) => !linked.has(p.name))
   const linkHref = (provider: string) =>
     `${BACKEND_BASE}/auth/${provider}/link?return_to=${encodeURIComponent("/profile/accounts")}`
 
@@ -67,6 +68,7 @@ export function ProfileAccountsTab() {
                   <ConfirmDialog
                     trigger={
                       <Button
+                        loading={unlink.isPending && unlink.variables === i.id}
                         variant="destructive-ghost"
                         size="sm"
                         aria-label={`Unlink ${i.provider}`}
@@ -77,7 +79,6 @@ export function ProfileAccountsTab() {
                     title={`Unlink ${i.provider}?`}
                     confirmLabel="Unlink"
                     destructive
-                    loading={unlink.isPending}
                     onConfirm={() => unlink.mutate(i.id)}
                   />
                 </TD>

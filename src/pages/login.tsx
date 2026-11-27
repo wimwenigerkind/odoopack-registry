@@ -2,11 +2,6 @@ import { Package } from "lucide-react"
 import { Link, Navigate, useSearchParams } from "react-router"
 import {
   buttonVariants,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   Spinner,
 } from "@/components/ui"
 import { useMe } from "@/hooks/auth/use-me"
@@ -39,35 +34,33 @@ export default function LoginPage() {
           Odoopack
         </Link>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Sign in</CardTitle>
-            <CardDescription>
-              Continue with one of the providers below.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-2">
-            {isLoading ? (
-              <div className="flex justify-center py-4">
-                <Spinner />
-              </div>
-            ) : providers.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                No login providers configured.
-              </p>
-            ) : (
-              providers.map((p) => (
-                <a
-                  key={p.name}
-                  href={providerLoginHref(p.name, returnTo)}
-                  className={cn(buttonVariants({ variant: "secondary" }), "w-full")}
-                >
-                  Continue with <span className="capitalize">{p.name}</span>
-                </a>
-              ))
-            )}
-          </CardContent>
-        </Card>
+        <div className="mb-6 flex flex-col gap-1 text-center">
+          <h1 className="text-xl font-semibold tracking-tight">Sign in</h1>
+          <p className="text-sm text-muted-foreground">
+            Continue with one of the providers below.
+          </p>
+        </div>
+        <div className="flex flex-col gap-2">
+          {isLoading ? (
+            <div className="flex justify-center py-4">
+              <Spinner />
+            </div>
+          ) : providers.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No login providers configured.
+            </p>
+          ) : (
+            providers.map((p) => (
+              <a
+                key={p.name}
+                href={providerLoginHref(p.name, returnTo)}
+                className={cn(buttonVariants({ variant: "secondary" }), "w-full")}
+              >
+                Continue with <span className="capitalize">{p.name}</span>
+              </a>
+            ))
+          )}
+        </div>
 
         <p className="mt-6 text-center text-sm text-muted-foreground">
           <Link to="/" className="hover:text-foreground">

@@ -18,7 +18,6 @@ export function ConfirmDialog({
   description,
   confirmLabel = "Confirm",
   destructive,
-  loading,
   onConfirm,
 }: {
   trigger: ReactElement
@@ -26,7 +25,6 @@ export function ConfirmDialog({
   description?: string
   confirmLabel?: string
   destructive?: boolean
-  loading?: boolean
   onConfirm: () => void
 }) {
   const [open, setOpen] = useState(false)
@@ -42,7 +40,6 @@ export function ConfirmDialog({
           <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
           <Button
             variant={destructive ? "destructive" : "default"}
-            loading={loading}
             onClick={() => {
               onConfirm()
               setOpen(false)

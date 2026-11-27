@@ -130,6 +130,7 @@ export function GroupMembersTab() {
                       <ConfirmDialog
                         trigger={
                           <Button
+                            loading={removeMember.isPending && removeMember.variables === m.user_id}
                             variant="destructive-ghost"
                             size="sm"
                             aria-label={`Remove ${name}`}
@@ -141,7 +142,6 @@ export function GroupMembersTab() {
                         description="They lose the addon access of this group."
                         confirmLabel="Remove"
                         destructive
-                        loading={removeMember.isPending}
                         onConfirm={() => removeMember.mutate(m.user_id)}
                       />
                     </TD>

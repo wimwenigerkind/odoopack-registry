@@ -91,7 +91,8 @@ export function AddonVersionsTab() {
                     <ConfirmDialog
                       trigger={
                         <Button
-                          variant="ghost"
+                          loading={deleteVersion.isPending && deleteVersion.variables === v.version}
+                          variant="destructive-ghost"
                           size="sm"
                           aria-label={`Delete version ${v.version}`}
                         >
@@ -102,7 +103,6 @@ export function AddonVersionsTab() {
                       description="This removes the version and its built zipball."
                       confirmLabel="Delete"
                       destructive
-                      loading={deleteVersion.isPending}
                       onConfirm={() => deleteVersion.mutate(v.version)}
                     />
                   </TD>

@@ -73,18 +73,19 @@ export default function AdminUsersPage() {
                   </TD>
                   <TD>
                     {u.is_admin ? (
-                      <Badge variant="default">admin</Badge>
+                      <Badge variant="accent">admin</Badge>
                     ) : (
                       <span className="text-muted-foreground">user</span>
                     )}
                   </TD>
                   <TD className="text-right">
                     {u.id === me?.id ? (
-                      <span className="text-xs text-muted-foreground">you</span>
+                      <span className="inline-flex h-7 items-center text-xs text-muted-foreground">you</span>
                     ) : (
                       <ConfirmDialog
                         trigger={
                           <Button
+                            loading={setAdmin.isPending && setAdmin.variables?.id === u.id}
                             variant="ghost"
                             size="sm"
                             aria-label={`${u.is_admin ? "Remove admin" : "Make admin"}: ${u.email}`}
@@ -100,11 +101,10 @@ export default function AdminUsersPage() {
                         description={
                           u.is_admin
                             ? undefined
-                            : "Admins can read and change every addon, repo and group."
+                            : "Admins can read and change every addon, repository and group."
                         }
                         confirmLabel={u.is_admin ? "Remove admin" : "Make admin"}
                         destructive={u.is_admin}
-                        loading={setAdmin.isPending}
                         onConfirm={() =>
                           setAdmin.mutate({ id: u.id, is_admin: !u.is_admin })
                         }

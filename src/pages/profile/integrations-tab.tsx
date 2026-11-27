@@ -92,6 +92,7 @@ export function ProfileIntegrationsTab() {
                     <ConfirmDialog
                       trigger={
                         <Button
+                          loading={deleteIntegration.isPending && deleteIntegration.variables === i.id}
                           variant="destructive-ghost"
                           size="sm"
                           aria-label={`Disconnect ${integrationLabel(i)}`}
@@ -103,7 +104,6 @@ export function ProfileIntegrationsTab() {
                       description={i.account_name || undefined}
                       confirmLabel="Disconnect"
                       destructive
-                      loading={deleteIntegration.isPending}
                       onConfirm={() => deleteIntegration.mutate(i.id)}
                     />
                   </TD>

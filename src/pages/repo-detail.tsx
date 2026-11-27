@@ -3,12 +3,13 @@ import { useState } from "react"
 import type { FormEvent } from "react"
 import { Link, useNavigate, useParams } from "react-router"
 import { PageHeader } from "@/components/page-header"
-import { MetaCell } from "@/components/meta"
+import { Section } from "@/components/section"
+import { FormSection } from "@/components/form-section"
+import { MetaCell, MetaRow } from "@/components/meta"
 import { DangerZone } from "@/components/danger-zone"
 import {
   Button,
   buttonVariants,
-  Card,
   ConfirmDialog,
   EmptyRow,
   Field,
@@ -19,6 +20,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Separator,
   Skeleton,
   Table,
   TBody,
@@ -58,7 +60,7 @@ export default function RepoDetailPage() {
         ]}
       />
 
-      <Card className="gap-0 divide-y divide-border py-0 sm:flex-row sm:divide-x sm:divide-y-0">
+      <MetaRow>
         <MetaCell label="Default branch" value={repo.default_branch} />
         <MetaCell label="Owner" value={repo.owner?.username ?? "-"} />
         {repo.can_manage && (
@@ -72,26 +74,30 @@ export default function RepoDetailPage() {
           />
         )}
         <MetaCell label="Addons" value={String(addons.length)} />
-      </Card>
+      </MetaRow>
 
-      {repo.can_manage && <RepoSettings key={repo.id} repo={repo} />}
+      {repo.can_manage && (
+        <>
+          <RepoSettings key={repo.id} repo={repo} />
+          <Separator />
+        </>
+      )}
 
-      <section className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-4">
-          <h2 className="text-lg font-semibold">
-            Addons{" "}
-            <span className="font-normal text-muted-foreground">({addons.length})</span>
-          </h2>
-          {repo.can_manage && (
+      <Section
+        title="Addons"
+        description="The addons registered from this repository."
+        actions={
+          repo.can_manage && (
             <Link
               to={`/addons/new?repo_id=${repo.id}`}
-              className={buttonVariants({ variant: "secondary", size: "sm" })}
+              className={buttonVariants({ variant: "outline", size: "sm" })}
             >
               <Plus className="size-4" />
               Add addon
             </Link>
-          )}
-        </div>
+          )
+        }
+      >
         <Table>
           <THead>
             <TR>
@@ -103,7 +109,7 @@ export default function RepoDetailPage() {
           </THead>
           <TBody>
             {addons.length === 0 ? (
-              <EmptyRow columns={4}>No addons are registered under this repo yet.</EmptyRow>
+              <EmptyRow columns={4}>No addons are registered from this repository yet.</EmptyRow>
             ) : (
               addons.map((a) => (
                 <TR key={a.id}>
@@ -116,7 +122,7 @@ export default function RepoDetailPage() {
                     {a.subpath ? (
                       <code>{a.subpath}</code>
                     ) : (
-                      "(repo root)"
+                      "(repository root)"
                     )}
                   </TD>
                   <TD>
@@ -128,14 +134,17 @@ export default function RepoDetailPage() {
             )}
           </TBody>
         </Table>
-      </section>
+      </Section>
 
       {repo.can_manage && (
-        <DeleteRepo
-          repoId={repo.id}
-          addonCount={addons.length}
-          onDeleted={() => navigate("/profile")}
-        />
+        <>
+          <Separator />
+          <DeleteRepo
+            repoId={repo.id}
+            addonCount={addons.length}
+            onDeleted={() => navigate("/profile")}
+          />
+        </>
       )}
     </div>
   )
@@ -183,8 +192,7 @@ function RepoSettings({ repo }: { repo: Repo }) {
   }
 
   return (
-    <Card className="p-5">
-      <h2 className="mb-4 font-medium">Settings</h2>
+    <FormSection title="Settings" description="Where the registry clones this repository from.">
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <Field>
           <FieldLabel htmlFor="git-url">Git URL</FieldLabel>
@@ -214,7 +222,7 @@ function RepoSettings({ repo }: { repo: Repo }) {
             </SelectTrigger>
             <SelectContent>
               {integrationItems.map((item) => (
-                <SelectItem key={item.label} value={item.value}>
+                <SelectItem key={item.value ?? "none"} value={item.value}>
                   {item.label}
                 </SelectItem>
               ))}
@@ -224,13 +232,13 @@ function RepoSettings({ repo }: { repo: Repo }) {
 
         <FormError error={update.error} />
 
-        <div className="flex justify-end">
+        <div>
           <Button type="submit" loading={update.isPending}>
             Save
           </Button>
         </div>
       </form>
-    </Card>
+    </FormSection>
   )
 }
 
@@ -248,25 +256,24 @@ function DeleteRepo({
 
   return (
     <DangerZone
-      title="Delete this repo"
+      title="Delete this repository"
       description={
         blocked
-          ? `Delete the ${addonCount} addon${addonCount === 1 ? "" : "s"} first to remove this repo.`
-          : "Permanently removes this repo. This cannot be undone."
+          ? `Delete the ${addonCount} addon${addonCount === 1 ? "" : "s"} first to remove this repository.`
+          : "Permanently removes this repository. This cannot be undone."
       }
     >
       <ConfirmDialog
         trigger={
           <Button variant="destructive-outline" size="sm" disabled={blocked} loading={del.isPending}>
             <Trash2 className="size-4" />
-            Delete repo
+            Delete repository
           </Button>
         }
-        title="Delete this repo?"
+        title="Delete this repository?"
         description="This cannot be undone."
-        confirmLabel="Delete repo"
+        confirmLabel="Delete repository"
         destructive
-        loading={del.isPending}
         onConfirm={() => del.mutate(repoId, { onSuccess: onDeleted })}
       />
     </DangerZone>

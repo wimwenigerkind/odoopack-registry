@@ -47,7 +47,7 @@ export function AddonDetailsTab() {
             {addon.subpath ? (
               <code>{addon.subpath}</code>
             ) : (
-              <span className="text-muted-foreground">(repo root)</span>
+              <span className="text-muted-foreground">(repository root)</span>
             )}
           </Detail>
           <Detail label="Default branch">
@@ -89,7 +89,7 @@ export function AddonDetailsTab() {
           <Separator />
           <DangerZone
             title="Delete this addon"
-            description="Removes the addon, all its versions, and built zipballs. The underlying repo stays."
+            description="Removes the addon, all its versions, and built zipballs. The underlying repository stays."
           >
             <ConfirmDialog
               trigger={
@@ -102,7 +102,6 @@ export function AddonDetailsTab() {
               description="This cannot be undone."
               confirmLabel="Delete addon"
               destructive
-              loading={deleteAddon.isPending}
               onConfirm={() =>
                 deleteAddon.mutate(addon.id, {
                   onSuccess: () => navigate("/"),
@@ -117,10 +116,7 @@ export function AddonDetailsTab() {
 }
 
 function RequiresSection({ versions }: { versions: AddonVersion[] }) {
-  const target =
-    versions.find((v) => v.is_latest) ??
-    versions.find((v) => v.status === "ready") ??
-    versions[0]
+  const target = latestVersion(versions)
   const deps = target?.depends_resolved ?? []
   if (deps.length === 0) return null
 

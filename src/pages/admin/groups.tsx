@@ -95,6 +95,7 @@ export default function AdminGroupsPage() {
                     <ConfirmDialog
                       trigger={
                         <Button
+                          loading={deleteGroup.isPending && deleteGroup.variables === g.id}
                           variant="destructive-ghost"
                           size="sm"
                           aria-label={`Delete group ${g.name}`}
@@ -105,7 +106,6 @@ export default function AdminGroupsPage() {
                       title={`Delete group ${g.name}?`}
                       confirmLabel="Delete"
                       destructive
-                      loading={deleteGroup.isPending}
                       onConfirm={() => deleteGroup.mutate(g.id)}
                     />
                   </TD>

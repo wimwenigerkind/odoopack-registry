@@ -11,14 +11,14 @@ import {
 import { QueryError } from "@/components/query-error"
 import { Section } from "@/components/section"
 import { useAddonReadme } from "@/hooks/addons/use-addon-readme"
-import type { AddonDetail, AddonVersion } from "@/lib/types"
+import type { AddonDetail } from "@/lib/types"
+import { latestVersion, readyNewestFirst } from "@/lib/versions"
 
 export function AddonReadmeTab() {
   const addon = useOutletContext<AddonDetail>()
-  const readable = useMemo(() => latestFirst(addon.versions ?? []), [addon.versions])
+  const readable = useMemo(() => readyNewestFirst(addon.versions ?? []), [addon.versions])
   const [selected, setSelected] = useState("")
-  const defaultVersion =
-    readable.find((v) => v.is_latest)?.version ?? readable[0]?.version ?? ""
+  const defaultVersion = readable.length > 0 ? latestVersion(readable)?.version ?? "" : ""
   const version = selected || defaultVersion
   const { data, isLoading, error, refetch } = useAddonReadme(addon.id, version)
 
@@ -65,14 +65,4 @@ export function AddonReadmeTab() {
       )}
     </Section>
   )
-}
-
-function latestFirst(versions: AddonVersion[]): AddonVersion[] {
-  return versions
-    .filter((v) => v.status === "ready")
-    .sort((a, b) => {
-      const ta = a.built_at ? Date.parse(a.built_at) : 0
-      const tb = b.built_at ? Date.parse(b.built_at) : 0
-      return tb - ta
-    })
 }

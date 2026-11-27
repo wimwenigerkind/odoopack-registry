@@ -2,9 +2,9 @@ import { Boxes, FileText, Info, Pencil, RefreshCw } from "lucide-react"
 import { Link, Outlet, useParams } from "react-router"
 import { UserAvatar } from "@/components/user-avatar"
 import { PageHeader } from "@/components/page-header"
-import { MetaCell } from "@/components/meta"
+import { MetaCell, MetaRow } from "@/components/meta"
 import { TabNav } from "@/components/tab-nav"
-import { Button, buttonVariants, Card, CopyButton, Skeleton } from "@/components/ui"
+import { Button, buttonVariants, CopyButton, Skeleton } from "@/components/ui"
 import { useAddon } from "@/hooks/addons/use-addon"
 import { useSyncAddon } from "@/hooks/addons/use-sync-addon"
 import { latestVersion } from "@/lib/versions"
@@ -54,7 +54,7 @@ export default function AddonDetailPage() {
                   loading={sync.isPending}
                   onClick={() => sync.mutate()}
                 >
-                  {!sync.isPending && <RefreshCw className="size-4" />}
+                  <RefreshCw className="size-4" />
                   Sync
                 </Button>
               )}
@@ -82,7 +82,7 @@ export default function AddonDetailPage() {
         {addon.repo?.owner?.username ?? "-"}
       </div>
 
-      <Card className="gap-0 divide-y divide-border py-0 sm:flex-row sm:divide-x sm:divide-y-0">
+      <MetaRow>
         <MetaCell label="Latest version" value={latest?.version ?? "-"} />
         <MetaCell
           label="Series"
@@ -90,7 +90,7 @@ export default function AddonDetailPage() {
         />
         <MetaCell label="License" value={latest?.license ?? "-"} />
         <MetaCell label="Versions" value={String(versions.length)} />
-      </Card>
+      </MetaRow>
 
       <InstallSnippet name={addon.name} />
 
@@ -98,7 +98,7 @@ export default function AddonDetailPage() {
         label="Addon"
         className="border-b border-border"
         tabs={[
-          { label: "Readme", to: base, icon: FileText },
+          { label: "README", to: base, icon: FileText },
           { label: "Versions", to: `${base}/versions`, count: versions.length, icon: Boxes },
           { label: "Details", to: `${base}/details`, icon: Info },
         ]}

@@ -16,10 +16,11 @@ export function UserAvatar({
       {hash && (
         <AvatarImage
           src={`https://www.gravatar.com/avatar/${hash}?s=${pixels * 2}&d=identicon`}
-          alt={name}
+          // The name always stands next to the avatar or labels its button.
+          alt=""
         />
       )}
-      <AvatarFallback>{name.slice(0, 1).toUpperCase()}</AvatarFallback>
+      <AvatarFallback aria-hidden>{name.slice(0, 1).toUpperCase()}</AvatarFallback>
     </Avatar>
   )
 }

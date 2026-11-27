@@ -134,7 +134,7 @@ export function GroupAddonsTab() {
                     <RoleSelect
                       label={`Role of ${a.addon_name}`}
                       value={a.role}
-                      disabled={grantAddon.isPending}
+                      disabled={grantAddon.isPending && grantAddon.variables?.addon_id === a.addon_id}
                       onChange={(role) =>
                         grantAddon.mutate({ addon_id: a.addon_id, role })
                       }
@@ -147,6 +147,7 @@ export function GroupAddonsTab() {
                     <ConfirmDialog
                       trigger={
                         <Button
+                          loading={revokeAddon.isPending && revokeAddon.variables === a.addon_id}
                           variant="destructive-ghost"
                           size="sm"
                           aria-label={`Revoke access to ${a.addon_name}`}
@@ -158,7 +159,6 @@ export function GroupAddonsTab() {
                       description="Members of this group lose what this grant allowed."
                       confirmLabel="Revoke"
                       destructive
-                      loading={revokeAddon.isPending}
                       onConfirm={() => revokeAddon.mutate(a.addon_id)}
                     />
                   </TD>

@@ -1,18 +1,19 @@
-import { ArrowRight, FolderGit2 } from "lucide-react"
+import { ArrowRight } from "lucide-react"
 import { useState } from "react"
 import type { FormEvent } from "react"
 import { Link, useNavigate, useParams } from "react-router"
 import { PageHeader } from "@/components/page-header"
+import { FormSection } from "@/components/form-section"
 import { Detail } from "@/components/meta"
 import {
   Button,
   buttonVariants,
-  Card,
   Field,
   FieldDescription,
   FieldLabel,
   Input,
   PageSpinner,
+  Separator,
 } from "@/components/ui"
 import { FormError } from "@/components/form-error"
 import { VisibilitySelect } from "@/components/visibility-select"
@@ -58,7 +59,7 @@ function EditForm({ addon }: { addon: Addon }) {
     <div className="flex flex-col gap-6">
       <PageHeader
         title={`Edit ${addon.name}`}
-        description="Manage addon-level settings. Repository settings live on the repo."
+        description="Name, path and visibility of this addon."
         breadcrumbs={[
           { label: "Addons", to: "/" },
           { label: addon.name, to: `/addons/${addon.id}` },
@@ -66,9 +67,8 @@ function EditForm({ addon }: { addon: Addon }) {
         ]}
       />
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="p-5 lg:col-span-2">
-          <h2 className="mb-4 font-medium">Addon settings</h2>
+      <div className="flex flex-col gap-6">
+        <FormSection title="Addon settings" description="How the addon is named, found and installed.">
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             <Field>
               <FieldLabel htmlFor="name">Name</FieldLabel>
@@ -90,7 +90,7 @@ function EditForm({ addon }: { addon: Addon }) {
                 onChange={(e) => setSubpath(e.target.value)}
                 placeholder="addons/my_module"
               />
-              <FieldDescription>Path to the module inside the repo. Leave empty if the manifest is at the repo root.</FieldDescription>
+              <FieldDescription>Path to the module inside the repository. Leave empty if the manifest is at the repository root.</FieldDescription>
             </Field>
 
             <Field>
@@ -105,27 +105,36 @@ function EditForm({ addon }: { addon: Addon }) {
 
             <FormError error={update.error} />
 
-            <div className="flex justify-end gap-2 border-t border-border pt-4">
+            <div className="flex gap-2">
+              <Button type="submit" loading={update.isPending}>
+                Save changes
+              </Button>
               <Link
                 to={`/addons/${addon.id}`}
                 className={buttonVariants({ variant: "secondary" })}
               >
                 Cancel
               </Link>
-              <Button type="submit" loading={update.isPending}>
-                Save changes
-              </Button>
             </div>
           </form>
-        </Card>
+        </FormSection>
 
-        <Card className="flex h-fit flex-col gap-4 p-5">
-          <div className="flex items-center gap-2 font-medium">
-            <FolderGit2 className="size-4 text-muted-foreground" />
-            Repository
-          </div>
+        <Separator />
 
-          <dl className="flex flex-col gap-3 text-sm">
+        <FormSection
+          title="Repository"
+          description="Repository settings live on the repository."
+          actions={
+            <Link
+              to={`/repos/${addon.repo_id}`}
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              Manage repository
+              <ArrowRight className="size-4" />
+            </Link>
+          }
+        >
+          <dl className="flex flex-col gap-4 text-sm">
             <Detail label="Git URL">
               <code className="break-all">
                 {addon.repo?.git_url ?? "-"}
@@ -142,15 +151,7 @@ function EditForm({ addon }: { addon: Addon }) {
               )}
             </Detail>
           </dl>
-
-          <Link
-            to={`/repos/${addon.repo_id}`}
-            className={buttonVariants({ variant: "secondary" })}
-          >
-            Manage repository
-            <ArrowRight className="size-4" />
-          </Link>
-        </Card>
+        </FormSection>
       </div>
     </div>
   )

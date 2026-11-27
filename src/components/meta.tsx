@@ -1,8 +1,12 @@
 import type { ReactNode } from "react"
 
+export function MetaRow({ children }: { children: ReactNode }) {
+  return <div className="flex flex-wrap gap-x-10 gap-y-4">{children}</div>
+}
+
 export function MetaCell({ label, value }: { label: string; value: string }) {
   return (
-    <div className="min-w-0 flex-1 p-4">
+    <div className="min-w-0">
       <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
         {label}
       </div>

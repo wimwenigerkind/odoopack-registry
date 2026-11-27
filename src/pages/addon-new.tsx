@@ -3,10 +3,16 @@ import { useState } from "react"
 import type { FormEvent } from "react"
 import { Link, useSearchParams } from "react-router"
 import { PageHeader } from "@/components/page-header"
+import { FormSection } from "@/components/form-section"
 import {
   Button,
   buttonVariants,
-  Card,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
   Field,
   FieldDescription,
   FieldLabel,
@@ -19,6 +25,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Separator,
 } from "@/components/ui"
 import { FormError } from "@/components/form-error"
 import { VisibilitySelect } from "@/components/visibility-select"
@@ -114,27 +121,26 @@ function NewAddonForm({
   if (register.isSuccess) {
     const addon = register.data
     return (
-      <div className="mx-auto max-w-xl">
-        <Card className="flex flex-col items-center gap-3 p-8 text-center">
-          <CheckCircle2 className="size-10 text-success" />
-          <h1 className="text-xl font-semibold">Addon registered</h1>
-          <p className="text-sm text-muted-foreground">
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia>
+            <CheckCircle2 className="size-10 text-success" />
+          </EmptyMedia>
+          <EmptyTitle>Addon registered</EmptyTitle>
+          <EmptyDescription>
             <strong className="text-foreground">{addon.name}</strong> has been
             registered.
-          </p>
-          <div className="mt-2 flex gap-2">
-            <Link to={`/addons/${addon.id}`} className={buttonVariants()}>
-              Go to addon
-            </Link>
-            <Link
-              to="/"
-              className={buttonVariants({ variant: "secondary" })}
-            >
-              Back to overview
-            </Link>
-          </div>
-        </Card>
-      </div>
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent className="flex-row justify-center">
+          <Link to={`/addons/${addon.id}`} className={buttonVariants()}>
+            Go to addon
+          </Link>
+          <Link to="/" className={buttonVariants({ variant: "secondary" })}>
+            Back to overview
+          </Link>
+        </EmptyContent>
+      </Empty>
     )
   }
 
@@ -146,13 +152,11 @@ function NewAddonForm({
         breadcrumbs={[{ label: "Addons", to: "/" }, { label: "Register" }]}
       />
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <form
-          onSubmit={handleSubmit}
-          className="flex flex-col gap-6 lg:col-span-2"
+      <form onSubmit={handleSubmit} className="flex flex-col gap-6">
+        <FormSection
+          title="Repository"
+          description="Reuse a repository you own or add a new URL. Private repositories need a git integration, set up in your profile."
         >
-        <Card className="flex flex-col gap-4 p-5">
-          <h2 className="font-medium">Repository</h2>
 
           {hasRepos && (
             <RadioGroup
@@ -161,16 +165,16 @@ function NewAddonForm({
               onValueChange={(v) => setRepoMode(v as RepoMode)}
               className="flex gap-4"
             >
-              <Field orientation="horizontal">
+              <Field orientation="horizontal" className="w-fit">
                 <RadioGroupItem id="repo-existing" value="existing" />
                 <FieldLabel htmlFor="repo-existing" className="font-normal">
-                  Use existing repo
+                  Use an existing repository
                 </FieldLabel>
               </Field>
-              <Field orientation="horizontal">
+              <Field orientation="horizontal" className="w-fit">
                 <RadioGroupItem id="repo-new" value="new" />
                 <FieldLabel htmlFor="repo-new" className="font-normal">
-                  Register new repo
+                  Register a new repository
                 </FieldLabel>
               </Field>
             </RadioGroup>
@@ -178,7 +182,7 @@ function NewAddonForm({
 
           {repoMode === "existing" && hasRepos ? (
             <Field>
-              <FieldLabel htmlFor="repo">Repo</FieldLabel>
+              <FieldLabel htmlFor="repo">Repository</FieldLabel>
               <Select
                 items={repoItems}
                 required
@@ -186,7 +190,7 @@ function NewAddonForm({
                 onValueChange={(v) => setSelectedRepoID(v ?? "")}
               >
                 <SelectTrigger id="repo" className="w-full">
-                  <SelectValue placeholder="Select a repo" />
+                  <SelectValue placeholder="Select a repository" />
                 </SelectTrigger>
                 <SelectContent>
                   {repoItems.map((item) => (
@@ -229,7 +233,7 @@ function NewAddonForm({
                   </SelectTrigger>
                   <SelectContent>
                     {integrationItems.map((item) => (
-                      <SelectItem key={item.label} value={item.value}>
+                      <SelectItem key={item.value ?? "none"} value={item.value}>
                         {item.label}
                       </SelectItem>
                     ))}
@@ -238,10 +242,11 @@ function NewAddonForm({
               </Field>
             </>
           )}
-        </Card>
+        </FormSection>
 
-        <Card className="flex flex-col gap-4 p-5">
-          <h2 className="font-medium">Addon</h2>
+        <Separator />
+
+        <FormSection title="Addon" description="The Odoo module and who may see it.">
           <Field>
             <FieldLabel htmlFor="name">Name</FieldLabel>
             <Input
@@ -260,7 +265,7 @@ function NewAddonForm({
               onChange={(e) => setSubpath(e.target.value)}
               placeholder="addons/my_module"
             />
-            <FieldDescription>Leave empty if the manifest is at the repo root.</FieldDescription>
+            <FieldDescription>Leave empty if the manifest is at the repository root.</FieldDescription>
           </Field>
           <Field>
             <FieldLabel htmlFor="visibility">Visibility</FieldLabel>
@@ -269,45 +274,19 @@ function NewAddonForm({
               value={visibility}
               onChange={setVisibility}
             />
+            <FieldDescription>
+              Public addons are listed for everyone. Private addons are
+              restricted to you and granted groups.
+            </FieldDescription>
           </Field>
-        </Card>
-
-        <FormError error={register.error} />
-
-          <div className="flex justify-end">
+          <FormError error={register.error} />
+          <div>
             <Button type="submit" loading={register.isPending}>
               Register addon
             </Button>
           </div>
-        </form>
-
-        <Card className="flex h-fit flex-col gap-4 p-5">
-          <h2 className="font-medium">About</h2>
-          <div className="flex flex-col gap-3 text-sm">
-            <div>
-              <p className="font-medium">Repository</p>
-              <p className="text-muted-foreground">
-                Reuse a repo you own or add a new URL. Private repos need a git
-                integration, set up in your profile.
-              </p>
-            </div>
-            <div>
-              <p className="font-medium">Subpath</p>
-              <p className="text-muted-foreground">
-                Path to the module inside the repo. Leave empty if it lives at
-                the repo root.
-              </p>
-            </div>
-            <div>
-              <p className="font-medium">Visibility</p>
-              <p className="text-muted-foreground">
-                Public addons are listed for everyone. Private addons are
-                restricted to you and granted groups.
-              </p>
-            </div>
-          </div>
-        </Card>
-      </div>
+        </FormSection>
+      </form>
     </div>
   )
 }

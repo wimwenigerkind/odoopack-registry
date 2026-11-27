@@ -206,7 +206,8 @@ export function TokenManager({
                     <ConfirmDialog
                       trigger={
                         <Button
-                          variant="ghost"
+                          loading={deleteToken.isPending && deleteToken.variables === t.id}
+                          variant="destructive-ghost"
                           size="sm"
                           aria-label={`Revoke token ${t.name}`}
                         >
@@ -216,7 +217,6 @@ export function TokenManager({
                       title={`Revoke token ${t.name}?`}
                       confirmLabel="Revoke"
                       destructive
-                      loading={deleteToken.isPending}
                       onConfirm={() => deleteToken.mutate(t.id)}
                     />
                   </TD>

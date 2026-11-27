@@ -57,7 +57,11 @@ function Button({
   return (
     <ButtonPrimitive
       data-slot="button"
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={cn(
+        buttonVariants({ variant, size, className }),
+        // The spinner takes the place of the button's own icon.
+        loading && "[&>svg:not(.animate-spin)]:hidden",
+      )}
       disabled={disabled || loading}
       {...props}
     >
