@@ -1,10 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useApiClient } from "@/lib/api"
+import { api } from "@/lib/api"
 import { queryKeys } from "@/lib/query-keys"
 import type { Group } from "@/lib/types"
 
 export function useGroups() {
-  const api = useApiClient()
   return useQuery<Group[]>({
     queryKey: queryKeys.groups(),
     queryFn: () => api<Group[]>("/api/v1/groups"),
@@ -12,7 +11,6 @@ export function useGroups() {
 }
 
 export function useCreateGroup() {
-  const api = useApiClient()
   const qc = useQueryClient()
   return useMutation<Group, Error, { name: string }>({
     meta: { successMessage: "Group created" },
@@ -29,7 +27,6 @@ export function useCreateGroup() {
 }
 
 export function useDeleteGroup() {
-  const api = useApiClient()
   const qc = useQueryClient()
   return useMutation<void, Error, string>({
     meta: { successMessage: "Group deleted" },

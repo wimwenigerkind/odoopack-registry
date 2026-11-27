@@ -1,27 +1,24 @@
 import HomePage from "@/pages/home.tsx";
 import {createBrowserRouter, RouterProvider} from "react-router";
 import RootLayout from "@/layouts/root.tsx";
-import AddonDetailPage, {
-  AddonDetailsTab,
-  AddonReadmeTab,
-  AddonVersionsTab,
-} from "@/pages/addon-detail.tsx";
+import AddonDetailPage from "@/pages/addon-detail.tsx";
+import { AddonDetailsTab } from "@/pages/addon-detail/details-tab.tsx";
+import { AddonReadmeTab } from "@/pages/addon-detail/readme-tab.tsx";
+import { AddonVersionsTab } from "@/pages/addon-detail/versions-tab.tsx";
 import AddonEditPage from "@/pages/addon-edit.tsx";
 import AddonNewPage from "@/pages/addon-new.tsx";
 import RepoDetailPage from "@/pages/repo-detail.tsx";
 import LoginPage from "@/pages/login.tsx";
-import ProfilePage, {
-  IntegrationsCard,
-  MyReposCard,
-  ProfileAccountsTab,
-  TokensCard,
-} from "@/pages/profile.tsx";
+import ProfilePage from "@/pages/profile.tsx";
+import { ProfileAccountsTab } from "@/pages/profile/accounts-tab.tsx";
+import { ProfileIntegrationsTab } from "@/pages/profile/integrations-tab.tsx";
+import { ProfileReposTab } from "@/pages/profile/repos-tab.tsx";
+import { ProfileTokensTab } from "@/pages/profile/tokens-tab.tsx";
 import AdminUsersPage from "@/pages/admin/users.tsx";
 import AdminGroupsPage from "@/pages/admin/groups.tsx";
-import AdminGroupDetailPage, {
-  GroupAddonsTab,
-  GroupMembersTab,
-} from "@/pages/admin/group-detail.tsx";
+import AdminGroupDetailPage from "@/pages/admin/group-detail.tsx";
+import { GroupAddonsTab } from "@/pages/admin/group-detail/addons-tab.tsx";
+import { GroupMembersTab } from "@/pages/admin/group-detail/members-tab.tsx";
 import { RequireAdmin } from "@/components/require-admin";
 
 const router = createBrowserRouter([
@@ -34,10 +31,10 @@ const router = createBrowserRouter([
         path: "/profile",
         element: <ProfilePage/>,
         children: [
-          { index: true, element: <MyReposCard/> },
-          { path: "tokens", element: <TokensCard/> },
+          { index: true, element: <ProfileReposTab/> },
+          { path: "tokens", element: <ProfileTokensTab/> },
           { path: "accounts", element: <ProfileAccountsTab/> },
-          { path: "integrations", element: <IntegrationsCard/> },
+          { path: "integrations", element: <ProfileIntegrationsTab/> },
         ],
       },
       { path: "/addons/new", element: <AddonNewPage/> },
@@ -52,23 +49,23 @@ const router = createBrowserRouter([
       },
       { path: "/addons/:id/edit", element: <AddonEditPage/> },
       { path: "/repos/:id", element: <RepoDetailPage/> },
-    ]
-  },
-  {
-    element: <RequireAdmin><RootLayout/></RequireAdmin>,
-    children: [
-      { path: "/admin/users", element: <AdminUsersPage/> },
-      { path: "/admin/groups", element: <AdminGroupsPage/> },
       {
-        path: "/admin/groups/:id",
-        element: <AdminGroupDetailPage/>,
+        element: <RequireAdmin/>,
         children: [
-          { index: true, element: <GroupMembersTab/> },
-          { path: "addons", element: <GroupAddonsTab/> },
+          { path: "/admin/users", element: <AdminUsersPage/> },
+          { path: "/admin/groups", element: <AdminGroupsPage/> },
+          {
+            path: "/admin/groups/:id",
+            element: <AdminGroupDetailPage/>,
+            children: [
+              { index: true, element: <GroupMembersTab/> },
+              { path: "addons", element: <GroupAddonsTab/> },
+            ],
+          },
         ],
       },
     ]
-  }
+  },
 ]);
 
 function App() {

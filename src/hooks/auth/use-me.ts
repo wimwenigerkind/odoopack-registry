@@ -1,12 +1,10 @@
 import {useQuery} from "@tanstack/react-query"
-import {useApiClient} from "@/lib/api"
+import {api} from "@/lib/api"
 import {queryKeys} from "@/lib/query-keys"
 import type {User} from "@/lib/types"
 import {ApiError} from "@/lib/api-error"
 
 export function useMe() {
-  const api = useApiClient()
-
   return useQuery<User | null>({
     queryKey: queryKeys.me(),
     queryFn: async () => {

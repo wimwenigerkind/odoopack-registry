@@ -1,10 +1,9 @@
 import { useQuery } from "@tanstack/react-query"
-import { useApiClient } from "@/lib/api"
+import { api } from "@/lib/api"
 import { queryKeys } from "@/lib/query-keys"
 import type { AddonDetail } from "@/lib/types"
 
 export function useAddon(id: string) {
-  const api = useApiClient()
   return useQuery<AddonDetail>({
     queryKey: queryKeys.addon(id),
     queryFn: () => api<AddonDetail>(`/api/v1/addons/${id}`),

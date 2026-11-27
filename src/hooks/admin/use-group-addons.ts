@@ -1,10 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useApiClient } from "@/lib/api"
+import { api } from "@/lib/api"
 import { queryKeys } from "@/lib/query-keys"
 import type { AddonRole, GroupAddonAccess } from "@/lib/types"
 
 export function useGroupAddons(groupID: string) {
-  const api = useApiClient()
   return useQuery<GroupAddonAccess[]>({
     queryKey: queryKeys.groupAddons(groupID),
     queryFn: () =>
@@ -14,7 +13,6 @@ export function useGroupAddons(groupID: string) {
 }
 
 export function useGrantGroupAddon(groupID: string) {
-  const api = useApiClient()
   const qc = useQueryClient()
   return useMutation<void, Error, { addon_id: string; role: AddonRole }>({
     meta: { successMessage: "Access saved" },
@@ -30,7 +28,6 @@ export function useGrantGroupAddon(groupID: string) {
 }
 
 export function useRevokeGroupAddon(groupID: string) {
-  const api = useApiClient()
   const qc = useQueryClient()
   return useMutation<void, Error, string>({
     meta: { successMessage: "Access revoked" },

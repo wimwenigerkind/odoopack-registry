@@ -65,18 +65,11 @@ function UserMenu() {
           </Link>
         </DropdownMenuItem>
         {user.is_admin && (
-          <>
-            <DropdownMenuItem asChild>
-              <Link to="/admin/users">
-                <Users className="size-4" /> Users
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <Link to="/admin/groups">
-                <Users className="size-4" /> Groups
-              </Link>
-            </DropdownMenuItem>
-          </>
+          <DropdownMenuItem asChild>
+            <Link to="/admin/users">
+              <Users className="size-4" /> Users and groups
+            </Link>
+          </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => logout.mutate()}>

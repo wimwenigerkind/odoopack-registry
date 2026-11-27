@@ -1,10 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { useApiClient } from "@/lib/api"
+import { api } from "@/lib/api"
 import { queryKeys } from "@/lib/query-keys"
 import type { Repo, UpdateRepoRequest } from "@/lib/types"
 
 export function useUpdateRepo(id: string) {
-  const api = useApiClient()
   const qc = useQueryClient()
 
   return useMutation<Repo, Error, UpdateRepoRequest>({

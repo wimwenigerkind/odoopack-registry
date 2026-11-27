@@ -2,7 +2,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { X } from "lucide-react"
 import { useState } from "react"
 import type { ReactNode } from "react"
-import { cn } from "@/lib/cn"
+import { cn } from "@/lib/utils"
 import { Button } from "./button"
 
 export const Dialog = DialogPrimitive.Root
@@ -79,7 +79,7 @@ export function ConfirmDialog({
             Cancel
           </Button>
           <Button
-            variant={destructive ? "danger" : "primary"}
+            variant={destructive ? "destructive" : "default"}
             loading={loading}
             onClick={() => {
               onConfirm()

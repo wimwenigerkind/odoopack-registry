@@ -266,7 +266,7 @@ function DangerZone({
       <div className="mt-4">
         <ConfirmDialog
           trigger={
-            <Button variant="danger" disabled={blocked} loading={del.isPending}>
+            <Button variant="destructive" disabled={blocked} loading={del.isPending}>
               <Trash2 className="size-4" />
               Delete repo
             </Button>

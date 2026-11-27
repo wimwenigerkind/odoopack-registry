@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useApiClient } from "@/lib/api"
+import { api } from "@/lib/api"
 import { queryKeys } from "@/lib/query-keys"
 import type {
   IntegrationProvidersResponse,
@@ -7,7 +7,6 @@ import type {
 } from "@/lib/types"
 
 export function useIntegrations() {
-  const api = useApiClient()
   return useQuery<OAuthIntegration[]>({
     queryKey: queryKeys.integrations(),
     queryFn: () => api<OAuthIntegration[]>("/api/v1/me/integrations"),
@@ -15,7 +14,6 @@ export function useIntegrations() {
 }
 
 export function useIntegrationProviders() {
-  const api = useApiClient()
   return useQuery<IntegrationProvidersResponse>({
     queryKey: queryKeys.integrationProviders(),
     queryFn: () =>
@@ -24,7 +22,6 @@ export function useIntegrationProviders() {
 }
 
 export function useDeleteIntegration() {
-  const api = useApiClient()
   const qc = useQueryClient()
   return useMutation<void, Error, string>({
     meta: { successMessage: "Integration disconnected" },

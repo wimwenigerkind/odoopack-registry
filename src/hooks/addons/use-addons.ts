@@ -1,10 +1,9 @@
 import {keepPreviousData, useInfiniteQuery, useQuery} from "@tanstack/react-query"
-import {useApiClient} from "@/lib/api"
+import {api} from "@/lib/api"
 import {queryKeys} from "@/lib/query-keys"
 import type {AddonPage} from "@/lib/types.ts";
 
 export function useAddons(params: { q?: string; series?: string } = {}) {
-  const api = useApiClient()
   return useInfiniteQuery({
     queryKey: queryKeys.addons(JSON.stringify(params)),
     initialPageParam: "",
@@ -21,7 +20,6 @@ export function useAddons(params: { q?: string; series?: string } = {}) {
 }
 
 export function useAddonOptions(q: string) {
-  const api = useApiClient()
   return useQuery<AddonPage>({
     queryKey: queryKeys.addons(`options:${q}`),
     queryFn: () => {

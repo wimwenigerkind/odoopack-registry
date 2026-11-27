@@ -1,10 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useApiClient } from "@/lib/api"
+import { api } from "@/lib/api"
 import { queryKeys } from "@/lib/query-keys"
 import type { GroupMembership } from "@/lib/types"
 
 export function useGroupMembers(groupID: string) {
-  const api = useApiClient()
   return useQuery<GroupMembership[]>({
     queryKey: queryKeys.groupMembers(groupID),
     queryFn: () =>
@@ -14,7 +13,6 @@ export function useGroupMembers(groupID: string) {
 }
 
 export function useAddGroupMember(groupID: string) {
-  const api = useApiClient()
   const qc = useQueryClient()
   return useMutation<void, Error, { user_id: string }>({
     meta: { successMessage: "Member added" },
@@ -31,7 +29,6 @@ export function useAddGroupMember(groupID: string) {
 }
 
 export function useRemoveGroupMember(groupID: string) {
-  const api = useApiClient()
   const qc = useQueryClient()
   return useMutation<void, Error, string>({
     meta: { successMessage: "Member removed" },

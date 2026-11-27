@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useApiClient } from "@/lib/api"
+import { api } from "@/lib/api"
 import { queryKeys } from "@/lib/query-keys"
 import type {
   ApiToken,
@@ -8,7 +8,6 @@ import type {
 } from "@/lib/types"
 
 export function useTokens() {
-  const api = useApiClient()
   return useQuery<ApiToken[]>({
     queryKey: queryKeys.tokens(),
     queryFn: () => api<ApiToken[]>("/api/v1/me/tokens"),
@@ -16,7 +15,6 @@ export function useTokens() {
 }
 
 export function useCreateToken() {
-  const api = useApiClient()
   const qc = useQueryClient()
   return useMutation<CreatedApiToken, Error, CreateTokenRequest>({
     meta: { successMessage: "Token created" },
@@ -32,7 +30,6 @@ export function useCreateToken() {
 }
 
 export function useDeleteToken() {
-  const api = useApiClient()
   const qc = useQueryClient()
   return useMutation<void, Error, string>({
     meta: { successMessage: "Token revoked" },
