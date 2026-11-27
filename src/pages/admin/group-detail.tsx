@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useDeferredValue, useMemo, useState } from "react"
 import type { FormEvent } from "react"
 import { Package, Users } from "lucide-react"
 import { Link, Outlet, useParams } from "react-router"
@@ -7,6 +7,7 @@ import {
   Badge,
   Button,
   Card,
+  Input,
   CardContent,
   CardHeader,
   CardTitle,
@@ -33,7 +34,7 @@ import {
 } from "@/hooks/admin/use-group-members"
 import { useGroup } from "@/hooks/admin/use-group"
 import { useUsers } from "@/hooks/admin/use-users"
-import type { Addon, AddonRole, User } from "@/lib/types"
+import type { AddonRole, User } from "@/lib/types"
 
 const dangerGhost = "text-destructive hover:bg-destructive/10 hover:text-destructive"
 
@@ -186,17 +187,16 @@ export function GroupMembersTab() {
 export function GroupAddonsTab() {
   const { id = "" } = useParams()
   const { data: addonAccess } = useGroupAddons(id)
-  const { data: addonsResponse } = useAddonOptions()
+  const [search, setSearch] = useState("")
+  const { data: addonsResponse } = useAddonOptions(
+    useDeferredValue(search.trim()),
+  )
   const addons = addonsResponse?.data
   const grantAddon = useGrantGroupAddon(id)
   const revokeAddon = useRevokeGroupAddon(id)
   const [addonToAdd, setAddonToAdd] = useState("")
   const [roleToAdd, setRoleToAdd] = useState<AddonRole>("read")
 
-  const addonsByID = useMemo(
-    () => new Map<string, Addon>((addons ?? []).map((a) => [a.id, a])),
-    [addons],
-  )
   const accessAddonIDs = new Set((addonAccess ?? []).map((a) => a.addon_id))
   const availableAddons = (addons ?? []).filter((a) => !accessAddonIDs.has(a.id))
 
@@ -216,7 +216,19 @@ export function GroupAddonsTab() {
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <form onSubmit={handleGrantAddon} className="flex gap-2">
+          <Input
+            type="search"
+            aria-label="Search addons"
+            placeholder="Search addons"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value)
+              setAddonToAdd("")
+            }}
+            className="w-48"
+          />
           <Select
+            aria-label="Addon"
             value={addonToAdd}
             onChange={(e) => setAddonToAdd(e.target.value)}
             className="flex-1"
@@ -260,39 +272,28 @@ export function GroupAddonsTab() {
             </THead>
             <TBody>
               {(addonAccess ?? []).map((a) => {
-                const addon = addonsByID.get(a.addon_id)
                 return (
                   <TR key={a.addon_id}>
                     <TD className="font-medium">
-                      {addon ? (
-                        <Link
-                          to={`/addons/${addon.id}`}
-                          className="hover:text-primary"
-                        >
-                          {addon.name}
-                        </Link>
-                      ) : (
-                        <code className="text-xs">{a.addon_id}</code>
-                      )}
+                      <Link
+                        to={`/addons/${a.addon_id}`}
+                        className="hover:text-primary"
+                      >
+                        {a.addon_name}
+                      </Link>
                     </TD>
                     <TD>
-                      {addon ? (
-                        <Badge
-                          variant={
-                            addon.visibility === "public"
-                              ? "neutral"
-                              : "warning"
-                          }
-                        >
-                          {addon.visibility}
-                        </Badge>
-                      ) : (
-                        "-"
-                      )}
+                      <Badge
+                        variant={
+                          a.visibility === "public" ? "neutral" : "warning"
+                        }
+                      >
+                        {a.visibility}
+                      </Badge>
                     </TD>
                     <TD>
                       <Select
-                        aria-label={`Role of ${addon?.name ?? a.addon_id}`}
+                        aria-label={`Role of ${a.addon_name}`}
                         value={a.role}
                         disabled={grantAddon.isPending}
                         onChange={(e) =>

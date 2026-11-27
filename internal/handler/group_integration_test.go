@@ -3,6 +3,7 @@
 package handler
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -98,6 +99,15 @@ func TestGroupAdmin(t *testing.T) {
 			t.Errorf("%s: status = %d, want %d: %s", tc.name, w.Code, tc.status, w.Body)
 		}
 	}
+	w := call(http.MethodGet, groupPath+"/addons", "")
+	var grants []repository.AddonGrant
+	if err := json.Unmarshal(w.Body.Bytes(), &grants); err != nil {
+		t.Fatalf("%v: %s", err, w.Body)
+	}
+	if len(grants) != 1 || grants[0].AddonName != "acme_sale" || grants[0].Visibility != models.VisibilityPublic {
+		t.Errorf("grants = %+v", grants)
+	}
+
 	members, err := groups.ListMembers(group.ID)
 	if err != nil {
 		t.Fatal(err)

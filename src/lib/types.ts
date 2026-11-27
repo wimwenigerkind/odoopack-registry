@@ -32,6 +32,8 @@ export type AddonRole = "read" | "write"
 export interface GroupAddonAccess {
   group_id: string
   addon_id: string
+  addon_name: string
+  visibility: Visibility
   role: AddonRole
   created_at: string
 }

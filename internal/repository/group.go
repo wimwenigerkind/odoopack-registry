@@ -111,10 +111,22 @@ func (r *GroupRepository) RevokeAddonAccess(groupID, addonID uuid.UUID) error {
 		Delete(&models.GroupAddonAccess{}).Error
 }
 
-func (r *GroupRepository) ListAddonAccess(groupID uuid.UUID) ([]models.GroupAddonAccess, error) {
-	var access []models.GroupAddonAccess
-	err := r.db.Where("group_id = ?", groupID).Find(&access).Error
-	return access, err
+// AddonGrant is a grant as the group page lists it.
+type AddonGrant struct {
+	models.GroupAddonAccess
+	AddonName  string            `json:"addon_name"`
+	Visibility models.Visibility `json:"visibility"`
+}
+
+func (r *GroupRepository) ListAddonAccess(groupID uuid.UUID) ([]AddonGrant, error) {
+	grants := []AddonGrant{}
+	err := r.db.Table("group_addon_accesses").
+		Select("group_addon_accesses.*, addons.name AS addon_name, addons.visibility").
+		Joins("JOIN addons ON addons.id = group_addon_accesses.addon_id").
+		Where("group_addon_accesses.group_id = ?", groupID).
+		Order("addons.name").
+		Scan(&grants).Error
+	return grants, err
 }
 
 func (r *GroupRepository) UserCanReadAddon(userID, addonID uuid.UUID) (bool, error) {
