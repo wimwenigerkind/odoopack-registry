@@ -27,6 +27,7 @@ type env struct {
 	t        *testing.T
 	db       *gorm.DB
 	sessions auth.SessionStore
+	states   auth.StateStore
 	engine   *gin.Engine
 }
 
@@ -58,7 +59,7 @@ func newEnv(t *testing.T, mode config.Mode) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &env{t: t, db: db, sessions: sessions, engine: engine}
+	return &env{t: t, db: db, sessions: sessions, states: states, engine: engine}
 }
 
 // login creates a user and returns the cookie of a session for them.

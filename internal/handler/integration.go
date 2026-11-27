@@ -42,8 +42,11 @@ func (h *IntegrationHandler) ListProviders(c *gin.Context) {
 }
 
 func (h *IntegrationHandler) Connect(c *gin.Context) {
+	returnTo := sanitizeReturnTo(c.Query("return_to"))
+	problem.SetRedirect(c, integrationReturnTo(auth.FlowState{ReturnTo: returnTo}))
 	userID, err := currentUser(c)
 	if err != nil {
+		problem.SetRedirect(c, loginPage(returnTo))
 		c.Error(err)
 		return
 	}
@@ -59,7 +62,7 @@ func (h *IntegrationHandler) Connect(c *gin.Context) {
 		Provider: provider.Name(),
 		Kind:     auth.FlowIntegration,
 		UserID:   userID.String(),
-		ReturnTo: sanitizeReturnTo(c.Query("return_to")),
+		ReturnTo: returnTo,
 	}, loginTTL); err != nil {
 		c.Error(storeError("save state", err))
 		return

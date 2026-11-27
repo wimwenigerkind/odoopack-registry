@@ -1,12 +1,15 @@
-import { Package } from "lucide-react"
+import { CircleAlert, Package } from "lucide-react"
 import { Link, Navigate, useSearchParams } from "react-router"
 import {
+  Alert,
+  AlertDescription,
   buttonVariants,
   Spinner,
 } from "@/components/ui"
 import { useMe } from "@/hooks/auth/use-me"
 import { useProviders } from "@/hooks/auth/use-providers"
 import { BACKEND_BASE } from "@/lib/api"
+import { flowErrorMessage } from "@/lib/flow-errors"
 import { cn } from "@/lib/utils"
 
 function providerLoginHref(name: string, returnTo: string) {
@@ -19,9 +22,16 @@ export default function LoginPage() {
   const [params] = useSearchParams()
 
   const returnTo = params.get("return_to") || "/"
+  const error = params.get("error")
   const providers = data?.providers ?? []
 
-  if (!meLoading && user) return <Navigate to={returnTo} replace />
+  if (!meLoading && user) {
+    // A flow of a signed in user can end here; the error goes along.
+    const target = error
+      ? `${returnTo}${returnTo.includes("?") ? "&" : "?"}error=${encodeURIComponent(error)}`
+      : returnTo
+    return <Navigate to={target} replace />
+  }
 
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center bg-background px-4">
@@ -40,6 +50,12 @@ export default function LoginPage() {
             Continue with one of the providers below.
           </p>
         </div>
+        {error && (
+          <Alert variant="destructive" className="mb-4">
+            <CircleAlert />
+            <AlertDescription>{flowErrorMessage(error)}</AlertDescription>
+          </Alert>
+        )}
         <div className="flex flex-col gap-2">
           {isLoading ? (
             <div className="flex justify-center py-4">

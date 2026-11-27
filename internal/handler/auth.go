@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -69,8 +70,11 @@ func storeError(op string, err error) error {
 }
 
 func (h *AuthHandler) Link(c *gin.Context) {
+	returnTo := sanitizeReturnTo(c.Query("return_to"))
+	problem.SetRedirect(c, linkReturnTo(auth.FlowState{ReturnTo: returnTo}))
 	userID, err := currentUser(c)
 	if err != nil {
+		problem.SetRedirect(c, loginPage(returnTo))
 		c.Error(err)
 		return
 	}
@@ -90,7 +94,7 @@ func (h *AuthHandler) Link(c *gin.Context) {
 		Kind:     auth.FlowLink,
 		Nonce:    nonce,
 		Verifier: verifier,
-		ReturnTo: sanitizeReturnTo(c.Query("return_to")),
+		ReturnTo: returnTo,
 		UserID:   userID.String(),
 	}, loginTTL); err != nil {
 		c.Error(storeError("save state", err))
@@ -102,6 +106,8 @@ func (h *AuthHandler) Link(c *gin.Context) {
 }
 
 func (h *AuthHandler) Login(c *gin.Context) {
+	returnTo := sanitizeReturnTo(c.Query("return_to"))
+	problem.SetRedirect(c, loginPage(returnTo))
 	providerName := c.Param("provider")
 	provider, err := h.registry.GetLogin(providerName)
 	if err != nil {
@@ -117,7 +123,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		Provider: provider.Name(),
 		Nonce:    nonce,
 		Verifier: verifier,
-		ReturnTo: sanitizeReturnTo(c.Query("return_to")),
+		ReturnTo: returnTo,
 	}, loginTTL); err != nil {
 		c.Error(storeError("save state", err))
 		return
@@ -163,6 +169,14 @@ func (h *AuthHandler) Callback(c *gin.Context) {
 	if err != nil {
 		c.Error(problem.New(problem.MalformedRequest, "invalid or expired state"))
 		return
+	}
+	switch fs.Kind {
+	case auth.FlowLink:
+		problem.SetRedirect(c, linkReturnTo(fs))
+	case auth.FlowIntegration:
+		problem.SetRedirect(c, integrationReturnTo(fs))
+	default:
+		problem.SetRedirect(c, loginPage(fs.ReturnTo))
 	}
 	if fs.Provider != providerName {
 		c.Error(problem.New(problem.MalformedRequest, "provider mismatch"))
@@ -394,6 +408,22 @@ func (h *AuthHandler) completeLink(c *gin.Context, providerName, code string, fs
 	c.Redirect(http.StatusFound, linkReturnTo(fs))
 }
 
+// loginPage is the frontend's sign in page, keeping where the visitor wanted to
+// go.
+func loginPage(returnTo string) string {
+	if returnTo == "" {
+		return "/login"
+	}
+	return "/login?return_to=" + url.QueryEscape(returnTo)
+}
+
+func integrationReturnTo(fs auth.FlowState) string {
+	if fs.ReturnTo == "" {
+		return "/profile"
+	}
+	return fs.ReturnTo
+}
+
 func linkReturnTo(fs auth.FlowState) string {
 	if fs.ReturnTo == "" {
 		return "/profile"
@@ -459,11 +489,7 @@ func (h *AuthHandler) completeIntegration(c *gin.Context, providerName, code str
 				c.Error(internal(fmt.Errorf("update integration: %w", err)))
 				return
 			}
-			returnTo := fs.ReturnTo
-			if returnTo == "" {
-				returnTo = "/profile"
-			}
-			c.Redirect(http.StatusFound, returnTo)
+			c.Redirect(http.StatusFound, integrationReturnTo(fs))
 			return
 		case errors.Is(err, repository.ErrNotFound):
 		default:
@@ -485,11 +511,7 @@ func (h *AuthHandler) completeIntegration(c *gin.Context, providerName, code str
 		return
 	}
 
-	returnTo := fs.ReturnTo
-	if returnTo == "" {
-		returnTo = "/profile"
-	}
-	c.Redirect(http.StatusFound, returnTo)
+	c.Redirect(http.StatusFound, integrationReturnTo(fs))
 }
 
 func (h *AuthHandler) Me(c *gin.Context) {

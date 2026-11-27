@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"runtime/debug"
 
 	"github.com/gin-gonic/gin"
@@ -135,6 +136,42 @@ func Handler(log *slog.Logger) gin.HandlerFunc {
 			return
 		}
 		AbortError(c, Resolve(c.Request.Context(), log, c.Errors.Last().Err))
+	}
+}
+
+const redirectKey = "problem.redirect"
+
+// SetRedirect records where a browser flow returns to if it fails.
+func SetRedirect(c *gin.Context, target string) {
+	c.Set(redirectKey, target)
+}
+
+// RedirectHandler answers the last error of a browser flow with a redirect to
+// the frontend that carries the code, since a problem body would end up in
+// the tab. The detail stays in the log.
+func RedirectHandler(log *slog.Logger, fallback string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Next()
+		if len(c.Errors) == 0 {
+			return
+		}
+		if c.Writer.Written() {
+			log.WarnContext(c.Request.Context(), "error after the response was written", "errors", c.Errors.Errors())
+			return
+		}
+		e := Resolve(c.Request.Context(), log, c.Errors.Last().Err)
+		target := c.GetString(redirectKey)
+		if target == "" {
+			target = fallback
+		}
+		u, err := url.Parse(target)
+		if err != nil {
+			u = &url.URL{Path: fallback}
+		}
+		q := u.Query()
+		q.Set("error", string(e.Code.known()))
+		u.RawQuery = q.Encode()
+		c.Redirect(http.StatusFound, u.String())
 	}
 }
 

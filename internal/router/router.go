@@ -139,16 +139,18 @@ func New(d Deps) (*gin.Engine, error) {
 	}
 
 	r.GET("/auth/providers", authH.ListProviders)
-	a := r.Group("/auth/:provider", problem.Handler(d.Log))
+	a := r.Group("/auth/:provider", problem.RedirectHandler(d.Log, "/login"))
 	{
 		a.GET("/login", authH.Login)
-		a.GET("/link", requireAuth, authH.Link)
+		// The handlers check the session themselves, so that a missing one
+		// redirects instead of answering with a problem body.
+		a.GET("/link", optionalAuth, authH.Link)
 		a.GET("/callback", authH.Callback)
 	}
 	r.POST("/auth/logout", sameOrigin, requireAuth, authH.Logout)
 
 	r.GET("/integrations/providers", requireAuth, integrations.ListProviders)
-	r.GET("/integrations/:provider/connect", problem.Handler(d.Log), requireAuth, integrations.Connect)
+	r.GET("/integrations/:provider/connect", problem.RedirectHandler(d.Log, "/profile"), optionalAuth, integrations.Connect)
 
 	r.POST("/webhooks/forgejo", problem.Handler(d.Log), webhookAuth, webhooks.Forgejo)
 
