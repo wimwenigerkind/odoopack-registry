@@ -38,7 +38,7 @@ func TestUserAdminRole(t *testing.T) {
 	if err := groups.Create(&group); err != nil {
 		t.Fatal(err)
 	}
-	if err := groups.AddMember(group.ID, member.ID); err != nil {
+	if err := groups.EnsureMember(group.ID, member.ID); err != nil {
 		t.Fatal(err)
 	}
 

@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
+	"gorm.io/gorm"
 )
 
 type GroupHandler struct {
@@ -30,6 +31,10 @@ func (h *GroupHandler) Create(c *gin.Context) {
 	}
 	group := &models.Group{Name: req.Name}
 	if err := h.groups.Create(group); err != nil {
+		if errors.Is(err, gorm.ErrDuplicatedKey) {
+			c.JSON(http.StatusConflict, gin.H{"error": "a group of this name exists"})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
 		return
 	}
@@ -91,7 +96,7 @@ func (h *GroupHandler) AddMember(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if err := h.groups.AddMember(groupID, req.UserID); err != nil {
+	if err := h.groups.EnsureMember(groupID, req.UserID); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
 		return
 	}

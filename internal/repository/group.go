@@ -81,10 +81,6 @@ func (r *GroupRepository) GroupsByUser() (map[uuid.UUID][]models.Group, error) {
 	return byUser, err
 }
 
-func (r *GroupRepository) AddMember(groupID, userID uuid.UUID) error {
-	return r.db.Create(&models.GroupMembership{GroupID: groupID, UserID: userID}).Error
-}
-
 func (r *GroupRepository) EnsureMember(groupID, userID uuid.UUID) error {
 	return r.db.Clauses(clause.OnConflict{DoNothing: true}).
 		Create(&models.GroupMembership{GroupID: groupID, UserID: userID}).Error
