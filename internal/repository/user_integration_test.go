@@ -14,8 +14,8 @@ import (
 )
 
 func TestIsAdmin(t *testing.T) {
-	db := testdb.Open(t, database.Connect)
-	if err := database.Migrate(db, nil); err != nil {
+	db := testdb.Open(t, database.Open)
+	if err := database.Migrate(t.Context(), db, nil); err != nil {
 		t.Fatal(err)
 	}
 	admin, member := models.User{Username: "acme-admin", IsAdmin: true}, models.User{Username: "acme-member"}

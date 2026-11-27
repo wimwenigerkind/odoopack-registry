@@ -16,8 +16,8 @@ import (
 // Two writers starting a build of the same version must end with one row that
 // both of them hold the id of, and a ready version keeps its last good build.
 func TestStartBuildConcurrentWritersShareOneRow(t *testing.T) {
-	db := testdb.Open(t, database.Connect)
-	if err := database.Migrate(db, nil); err != nil {
+	db := testdb.Open(t, database.Open)
+	if err := database.Migrate(t.Context(), db, nil); err != nil {
 		t.Fatal(err)
 	}
 	user := models.User{Username: "acme"}

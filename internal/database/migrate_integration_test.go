@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
 	"github.com/wimwenigerkind/odoopack-registry/internal/testdb"
+	"gorm.io/gorm"
 )
 
 // countingHandler counts log records by message.
@@ -55,7 +57,7 @@ func captureLogs(t *testing.T) *countingHandler {
 // run would read the plaintext tokens before the first commit and seal again.
 func TestMigrateConcurrently(t *testing.T) {
 	dsn := testdb.DSN(t)
-	db, err := Connect(dsn)
+	db, err := Open(dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +86,7 @@ func TestMigrateConcurrently(t *testing.T) {
 	for i := range runs {
 		wg.Go(func() {
 			// A connection pool per run, as each pod has its own.
-			own, err := Connect(dsn)
+			own, err := Open(dsn)
 			if err != nil {
 				errs[i] = err
 				return
@@ -92,7 +94,7 @@ func TestMigrateConcurrently(t *testing.T) {
 			if sqlDB, err := own.DB(); err == nil {
 				defer func() { _ = sqlDB.Close() }()
 			}
-			errs[i] = Migrate(own, c)
+			errs[i] = Migrate(t.Context(), own, c)
 		})
 	}
 	wg.Wait()
@@ -127,7 +129,7 @@ func TestMigrateConcurrently(t *testing.T) {
 		t.Fatalf("access token not sealed: %q", access)
 	}
 
-	if err := Migrate(db, c); err != nil {
+	if err := Migrate(t.Context(), db, c); err != nil {
 		t.Fatal(err)
 	}
 	if n := logs.count("sealed integration tokens"); n != 1 {
@@ -162,7 +164,7 @@ func TestMigrateWaitsForTheLock(t *testing.T) {
 	}
 
 	done := make(chan error, 1)
-	go func() { done <- Migrate(db, nil) }()
+	go func() { done <- Migrate(t.Context(), db, nil) }()
 	select {
 	case err := <-done:
 		t.Fatalf("Migrate returned while the lock was held: %v", err)
@@ -231,7 +233,7 @@ func TestWaitForSchema(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() { done <- WaitForSchema(context.Background(), db) }()
-	if err := Migrate(db, nil); err != nil {
+	if err := Migrate(t.Context(), db, nil); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -244,4 +246,63 @@ func TestWaitForSchema(t *testing.T) {
 	case <-time.After(20 * time.Second):
 		t.Fatal("WaitForSchema did not return after the migration")
 	}
+}
+
+func TestMigrateTimeouts(t *testing.T) {
+	dsn := testdb.DSN(t)
+	open := func() *gorm.DB {
+		db, err := Open(dsn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sqlDB, err := db.DB()
+		if err != nil {
+			t.Fatal(err)
+		}
+		sqlDB.SetMaxOpenConns(1)
+		t.Cleanup(func() { _ = sqlDB.Close() })
+		return db
+	}
+	db, other := open(), open()
+	if err := Migrate(t.Context(), db, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("lock_timeout goes back to the pool reset", func(t *testing.T) {
+		var timeout string
+		if err := db.Raw("SHOW lock_timeout").Scan(&timeout).Error; err != nil {
+			t.Fatal(err)
+		}
+		if timeout != "0" {
+			t.Errorf("lock_timeout = %q after Migrate, want 0", timeout)
+		}
+	})
+
+	t.Run("waiting for the advisory lock ends with ctx", func(t *testing.T) {
+		if err := other.Exec("SELECT pg_advisory_lock(?)", migrationLockKey).Error; err != nil {
+			t.Fatal(err)
+		}
+		defer other.Exec("SELECT pg_advisory_unlock(?)", migrationLockKey)
+		ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+		defer cancel()
+		if err := Migrate(ctx, db, nil); err == nil {
+			t.Fatal("Migrate took a lock another session holds")
+		}
+	})
+
+	t.Run("a schema step gives up on a table lock", func(t *testing.T) {
+		tx := other.Begin()
+		defer tx.Rollback()
+		if err := tx.Exec("LOCK TABLE users IN ACCESS EXCLUSIVE MODE").Error; err != nil {
+			t.Fatal(err)
+		}
+		start := time.Now()
+		err := Migrate(t.Context(), db, nil)
+		if err == nil || !strings.Contains(err.Error(), "lock timeout") {
+			t.Fatalf("Migrate = %v, want a lock timeout", err)
+		}
+		if d := time.Since(start); d > time.Minute {
+			t.Errorf("Migrate gave up after %s", d)
+		}
+	})
 }

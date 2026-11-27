@@ -12,7 +12,7 @@ import (
 
 func TestMigrateDedupesActiveSyncJobs(t *testing.T) {
 	db := testDB(t)
-	if err := Migrate(db, nil); err != nil {
+	if err := Migrate(t.Context(), db, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !db.Migrator().HasIndex(&models.SyncJob{}, "idx_sync_jobs_active") {
@@ -35,7 +35,7 @@ func TestMigrateDedupesActiveSyncJobs(t *testing.T) {
 		}
 	}
 
-	if err := Migrate(db, nil); err != nil {
+	if err := Migrate(t.Context(), db, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !db.Migrator().HasIndex(&models.SyncJob{}, "idx_sync_jobs_active") {

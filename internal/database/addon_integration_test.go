@@ -13,7 +13,7 @@ import (
 func TestMigrateIndexesAddonModuleNames(t *testing.T) {
 	db := testDB(t)
 	for run := range 2 {
-		if err := Migrate(db, nil); err != nil {
+		if err := Migrate(t.Context(), db, nil); err != nil {
 			t.Fatalf("run %d: %v", run+1, err)
 		}
 	}

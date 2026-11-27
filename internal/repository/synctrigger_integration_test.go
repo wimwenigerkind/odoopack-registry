@@ -16,8 +16,8 @@ import (
 )
 
 func TestSyncTriggerClaimAllowsOnePerInterval(t *testing.T) {
-	db := testdb.Open(t, database.Connect)
-	if err := database.Migrate(db, nil); err != nil {
+	db := testdb.Open(t, database.Open)
+	if err := database.Migrate(t.Context(), db, nil); err != nil {
 		t.Fatal(err)
 	}
 	user := models.User{Username: "acme"}

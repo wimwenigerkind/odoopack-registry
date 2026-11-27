@@ -24,8 +24,8 @@ import (
 
 func TestAdminManagesForeignRepo(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	db := testdb.Open(t, database.Connect)
-	if err := database.Migrate(db, nil); err != nil {
+	db := testdb.Open(t, database.Open)
+	if err := database.Migrate(t.Context(), db, nil); err != nil {
 		t.Fatal(err)
 	}
 	owner := models.User{Username: "acme-owner", Email: "owner@acme.example"}

@@ -33,8 +33,8 @@ type env struct {
 func newEnv(t *testing.T, mode config.Mode) *env {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	db := testdb.Open(t, database.Connect)
-	if err := database.Migrate(db, nil); err != nil {
+	db := testdb.Open(t, database.Open)
+	if err := database.Migrate(t.Context(), db, nil); err != nil {
 		t.Fatal(err)
 	}
 	store, err := storage.NewLocalStorage(t.TempDir())

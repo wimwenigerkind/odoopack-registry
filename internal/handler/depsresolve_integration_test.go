@@ -21,8 +21,8 @@ import (
 
 func depsTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db := testdb.Open(t, database.Connect)
-	if err := database.Migrate(db, nil); err != nil {
+	db := testdb.Open(t, database.Open)
+	if err := database.Migrate(t.Context(), db, nil); err != nil {
 		t.Fatal(err)
 	}
 	return db

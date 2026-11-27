@@ -50,12 +50,17 @@ func run() error {
 		return fmt.Errorf("integration encryption: %w", err)
 	}
 
-	db, err := database.Connect(cfg.Database.DSN)
+	db, err := database.Open(cfg.Database.DSN)
 	if err != nil {
-		return fmt.Errorf("database connect: %w", err)
+		return fmt.Errorf("database: %w", err)
 	}
+	defer func() {
+		if err := database.Close(db); err != nil {
+			slog.Error("close database", "error", err)
+		}
+	}()
 	if cfg.MigrateOnStart() {
-		if err := database.Migrate(db, cipher); err != nil {
+		if err := database.Migrate(context.Background(), db, cipher); err != nil {
 			return fmt.Errorf("database migrate: %w", err)
 		}
 	}

@@ -24,8 +24,8 @@ import (
 
 func TestGroupAdmin(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	db := testdb.Open(t, database.Connect)
-	if err := database.Migrate(db, nil); err != nil {
+	db := testdb.Open(t, database.Open)
+	if err := database.Migrate(t.Context(), db, nil); err != nil {
 		t.Fatal(err)
 	}
 	admin := models.User{Username: "acme-admin", Email: "admin@acme.example", IsAdmin: true}

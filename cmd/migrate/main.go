@@ -1,6 +1,9 @@
 package main
 
 import (
+	"context"
+	"log/slog"
+
 	"github.com/wimwenigerkind/odoopack-registry/internal/bootstrap"
 	"github.com/wimwenigerkind/odoopack-registry/internal/config"
 	"github.com/wimwenigerkind/odoopack-registry/internal/database"
@@ -21,11 +24,16 @@ func main() {
 		bootstrap.Fatal("integration encryption", err)
 	}
 
-	db, err := database.Connect(cfg.Database.DSN)
+	db, err := database.Open(cfg.Database.DSN)
 	if err != nil {
-		bootstrap.Fatal("database connect", err)
+		bootstrap.Fatal("database", err)
 	}
-	if err := database.Migrate(db, cipher); err != nil {
+	defer func() {
+		if err := database.Close(db); err != nil {
+			slog.Error("close database", "error", err)
+		}
+	}()
+	if err := database.Migrate(context.Background(), db, cipher); err != nil {
 		bootstrap.Fatal("database migrate", err)
 	}
 }

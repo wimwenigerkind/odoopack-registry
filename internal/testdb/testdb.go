@@ -49,7 +49,7 @@ func DSN(t testing.TB) string {
 }
 
 // Open connects to a new schema from DSN with connect, which is
-// database.Connect; testdb cannot import database because database's own
+// database.Open; testdb cannot import database because database's own
 // tests use it. The pool is closed before the schema is dropped.
 func Open(t testing.TB, connect func(dsn string) (*gorm.DB, error)) *gorm.DB {
 	t.Helper()

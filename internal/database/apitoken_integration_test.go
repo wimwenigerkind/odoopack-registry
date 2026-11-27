@@ -29,13 +29,13 @@ func (legacyAPIToken) TableName() string { return "api_tokens" }
 // legacy table before the first migration.
 func testDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	return testdb.Open(t, Connect)
+	return testdb.Open(t, Open)
 }
 
 func TestMigrateCreatesAPITokens(t *testing.T) {
 	db := testDB(t)
 	for run := range 2 {
-		if err := Migrate(db, nil); err != nil {
+		if err := Migrate(t.Context(), db, nil); err != nil {
 			t.Fatalf("run %d: %v", run+1, err)
 		}
 	}
@@ -61,7 +61,7 @@ func TestMigrateHashesLegacyTokens(t *testing.T) {
 	}
 
 	for run := range 2 {
-		if err := Migrate(db, nil); err != nil {
+		if err := Migrate(t.Context(), db, nil); err != nil {
 			t.Fatalf("run %d: %v", run+1, err)
 		}
 	}

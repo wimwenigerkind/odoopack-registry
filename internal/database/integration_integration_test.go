@@ -16,7 +16,7 @@ import (
 func integrationTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db := testDB(t)
-	if err := Migrate(db, nil); err != nil {
+	if err := Migrate(t.Context(), db, nil); err != nil {
 		t.Fatal(err)
 	}
 	return db
@@ -54,14 +54,14 @@ func TestMigrateSealsPlaintextIntegrationTokens(t *testing.T) {
 		}
 	}
 
-	if err := Migrate(db, nil); err != nil {
+	if err := Migrate(t.Context(), db, nil); err != nil {
 		t.Fatal(err)
 	}
 	if access, _ := storedTokens(t, db, legacy.ID); access != legacy.AccessToken {
 		t.Fatalf("migrating without a key changed the token to %q", access)
 	}
 
-	if err := Migrate(db, c); err != nil {
+	if err := Migrate(t.Context(), db, c); err != nil {
 		t.Fatal(err)
 	}
 	firstAccess, firstRefresh := storedTokens(t, db, legacy.ID)
@@ -72,7 +72,7 @@ func TestMigrateSealsPlaintextIntegrationTokens(t *testing.T) {
 		t.Errorf("empty refresh token became %q", refresh)
 	}
 
-	if err := Migrate(db, c); err != nil {
+	if err := Migrate(t.Context(), db, c); err != nil {
 		t.Fatal(err)
 	}
 	if access, refresh := storedTokens(t, db, legacy.ID); access != firstAccess || refresh != firstRefresh {
@@ -89,7 +89,7 @@ func TestMigrateSealsPlaintextIntegrationTokens(t *testing.T) {
 
 	// A key that does not match leaves the sealed tokens alone instead of
 	// sealing them a second time.
-	if err := Migrate(db, testCipher(t, 2)); err != nil {
+	if err := Migrate(t.Context(), db, testCipher(t, 2)); err != nil {
 		t.Fatal(err)
 	}
 	if access, _ := storedTokens(t, db, legacy.ID); access != firstAccess {
