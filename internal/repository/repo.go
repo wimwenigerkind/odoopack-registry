@@ -35,7 +35,7 @@ func (r *RepoRepository) FindOrCreate(repo *models.Repo) (bool, error) {
 
 func (r *RepoRepository) GetByID(id uuid.UUID) (*models.Repo, error) {
 	var repo models.Repo
-	err := r.db.Preload("Owner").Preload("Integration", withoutTokens).Preload("Addons").Where("id = ?", id).First(&repo).Error
+	err := r.db.Preload("Owner").Preload("Integration", withoutTokens).Preload("Addons.Versions").Where("id = ?", id).First(&repo).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrNotFound
 	}

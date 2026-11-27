@@ -103,3 +103,55 @@ func TestAdminManagesForeignRepo(t *testing.T) {
 		t.Errorf("delete again: status = %d, want 404", w.Code)
 	}
 }
+
+func TestRepoListsAddonVersions(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	db := testdb.Open(t, database.Open)
+	if err := database.Migrate(t.Context(), db, nil); err != nil {
+		t.Fatal(err)
+	}
+	owner := models.User{Username: "acme-owner", Email: "owner@acme.example"}
+	if err := db.Create(&owner).Error; err != nil {
+		t.Fatal(err)
+	}
+	repo := models.Repo{GitURL: "https://git.acme.example/acme/addons.git", OwnerID: owner.ID}
+	if err := db.Create(&repo).Error; err != nil {
+		t.Fatal(err)
+	}
+	addon := models.Addon{Name: "acme_sale", RepoID: repo.ID}
+	if err := db.Create(&addon).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range []string{"19.0.1.0.0", "19.0.1.1.0"} {
+		version := models.AddonVersion{AddonID: addon.ID, Version: v, RefType: models.RefTypeTag, RefValue: v}
+		if err := db.Create(&version).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	sessions := auth.NewMemorySessionStore()
+	t.Cleanup(sessions.Stop)
+	sess, err := sessions.Create(owner.ID, time.Hour, "test", "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := NewRepoHandler(repository.NewRepoRepository(db), repository.NewAddonRepository(db), repository.NewGroupRepository(db),
+		repository.NewUserRepository(db), repository.NewIntegrationRepository(db, nil), "private")
+	r := gin.New()
+	r.Use(problem.Handler(slog.New(slog.DiscardHandler)))
+	r.GET("/repos/:id", middleware.RequireAuth(sessions), h.Get)
+	req := httptest.NewRequest(http.MethodGet, "/repos/"+repo.ID.String(), nil)
+	req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: sess.ID})
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", w.Code, w.Body)
+	}
+	var got models.Repo
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Addons) != 1 || len(got.Addons[0].Versions) != 2 {
+		t.Errorf("addons %d, versions of the first %v", len(got.Addons), got.Addons)
+	}
+}
