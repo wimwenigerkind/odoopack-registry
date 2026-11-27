@@ -71,7 +71,7 @@ func New(d Deps) (*gin.Engine, error) {
 	if len(d.Origins) > 0 {
 		r.Use(cors.New(cors.Config{
 			AllowOrigins:     d.Origins,
-			AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
+			AllowMethods:     []string{"GET", "POST", "PATCH", "DELETE", "OPTIONS"},
 			AllowHeaders:     []string{"Authorization", "Content-Type"},
 			AllowCredentials: true,
 			MaxAge:           12 * time.Hour,
@@ -95,7 +95,7 @@ func New(d Deps) (*gin.Engine, error) {
 		api.GET("/series", optionalAuth, addons.ListSeries)
 		api.POST("/addons", requireAuth, addons.Register)
 		api.GET("/addons/:id", optionalAuth, addons.Get)
-		api.PUT("/addons/:id", requireAuth, addons.Update)
+		api.PATCH("/addons/:id", requireAuth, addons.Update)
 		api.DELETE("/addons/:id", requireAuth, addons.Delete)
 		api.GET("/addons/:id/versions/:version/download", optionalAuth, downloads.Zipball)
 		api.GET("/addons/:id/versions/:version/readme", optionalAuth, addons.Readme)
@@ -103,7 +103,7 @@ func New(d Deps) (*gin.Engine, error) {
 		api.POST("/addons/:id/sync", requireAuth, triggers.Sync)
 
 		api.GET("/repos/:id", optionalAuth, repos.Get)
-		api.PUT("/repos/:id", requireAuth, repos.Update)
+		api.PATCH("/repos/:id", requireAuth, repos.Update)
 		api.DELETE("/repos/:id", requireAuth, repos.Delete)
 		api.GET("/me/repos", requireAuth, repos.ListMine)
 

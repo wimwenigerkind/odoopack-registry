@@ -62,7 +62,7 @@ func TestAddonErrors(t *testing.T) {
 	requireAuth := middleware.RequireAuth(sessions)
 	r.POST("/addons", requireAuth, h.Register)
 	r.GET("/addons/:id", requireAuth, h.Get)
-	r.PUT("/addons/:id", requireAuth, h.Update)
+	r.PATCH("/addons/:id", requireAuth, h.Update)
 	r.GET("/addons/:id/versions/:version/readme", requireAuth, h.Readme)
 	r.DELETE("/addons/:id/versions/:version", requireAuth, h.DeleteVersion)
 	call := func(method, path, body string) *httptest.ResponseRecorder {
@@ -81,8 +81,10 @@ func TestAddonErrors(t *testing.T) {
 	}{
 		{"invalid id", http.MethodGet, "/addons/acme", "", 400, "invalid id"},
 		{"unknown addon", http.MethodGet, "/addons/" + uuid.NewString(), "", 404, "addon not found"},
-		{"blank name", http.MethodPut, addonPath, `{"name":" "}`, 422, "name is required"},
-		{"name of another addon", http.MethodPut, addonPath, `{"name":"acme_stock"}`, 409, "addon name already taken"},
+		{"blank name", http.MethodPatch, addonPath, `{"name":" "}`, 422, "name is required"},
+		{"name of another addon", http.MethodPatch, addonPath, `{"name":"acme_stock"}`, 409, "addon name already taken"},
+		{"update without a field", http.MethodPatch, addonPath, `{}`, 422, "the request changes nothing"},
+		{"unknown visibility", http.MethodPatch, addonPath, `{"visibility":"secret"}`, 422, `{"field":"visibility","code":"not_allowed"`},
 		{"unknown version", http.MethodGet, addonPath + "/versions/19.0.9.0.0/readme", "", 404, "version not found"},
 		{"version without readme", http.MethodGet, addonPath + "/versions/19.0.1.0.0/readme", "", 404, "no readme for this version"},
 		{"delete unknown version", http.MethodDelete, addonPath + "/versions/19.0.9.0.0", "", 404, "version not found"},

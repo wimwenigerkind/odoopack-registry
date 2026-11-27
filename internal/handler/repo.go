@@ -87,6 +87,7 @@ func (h *RepoHandler) ListMine(c *gin.Context) {
 	c.JSON(http.StatusOK, repos)
 }
 
+// updateRepoRequest changes only the fields it carries.
 type updateRepoRequest struct {
 	GitURL        *string         `json:"git_url"`
 	DefaultBranch *string         `json:"default_branch"`
@@ -108,6 +109,10 @@ func (h *RepoHandler) Update(c *gin.Context) {
 	var req updateRepoRequest
 	if err := bindJSON(c, &req); err != nil {
 		c.Error(err)
+		return
+	}
+	if req.GitURL == nil && req.DefaultBranch == nil && len(req.IntegrationID) == 0 {
+		c.Error(problem.New(problem.ValidationFailed, "the request changes nothing"))
 		return
 	}
 

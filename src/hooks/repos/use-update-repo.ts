@@ -10,7 +10,7 @@ export function useUpdateRepo(id: string) {
     meta: { successMessage: "Changes saved", inlineError: true },
     mutationFn: (req) =>
       api<Repo>(`/api/v1/repos/${id}`, {
-        method: "PUT",
+        method: "PATCH",
         body: JSON.stringify(req),
       }),
     onSuccess: () => {

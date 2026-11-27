@@ -340,10 +340,11 @@ func (h *AddonHandler) Delete(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// updateAddonRequest changes only the fields it carries.
 type updateAddonRequest struct {
-	Name       string            `json:"name"`
-	Subpath    string            `json:"subpath"`
-	Visibility models.Visibility `json:"visibility"`
+	Name       *string            `json:"name"`
+	Subpath    *string            `json:"subpath"`
+	Visibility *models.Visibility `json:"visibility" binding:"omitnil,oneof=public private"`
 }
 
 func (h *AddonHandler) Update(c *gin.Context) {
@@ -363,15 +364,23 @@ func (h *AddonHandler) Update(c *gin.Context) {
 		return
 	}
 
-	name := strings.TrimSpace(req.Name)
-	if name == "" {
-		c.Error(problem.New(problem.ValidationFailed, "name is required"))
+	if req.Name == nil && req.Subpath == nil && req.Visibility == nil {
+		c.Error(problem.New(problem.ValidationFailed, "the request changes nothing"))
 		return
 	}
-	addon.Name = name
-	addon.Subpath = req.Subpath
-	if req.Visibility != "" {
-		addon.Visibility = req.Visibility
+	if req.Name != nil {
+		name := strings.TrimSpace(*req.Name)
+		if name == "" {
+			c.Error(problem.New(problem.ValidationFailed, "name is required"))
+			return
+		}
+		addon.Name = name
+	}
+	if req.Subpath != nil {
+		addon.Subpath = *req.Subpath
+	}
+	if req.Visibility != nil {
+		addon.Visibility = *req.Visibility
 	}
 
 	if err := h.addons.Update(addon); err != nil {

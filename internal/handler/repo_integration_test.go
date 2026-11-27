@@ -58,7 +58,7 @@ func TestAdminManagesForeignRepo(t *testing.T) {
 	r := gin.New()
 	r.Use(problem.Handler(slog.New(slog.DiscardHandler)))
 	requireAuth := middleware.RequireAuth(sessions)
-	r.PUT("/repos/:id", requireAuth, h.Update)
+	r.PATCH("/repos/:id", requireAuth, h.Update)
 	r.DELETE("/repos/:id", requireAuth, h.Delete)
 	call := func(method, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, "/repos/"+repo.ID.String(), strings.NewReader(body))
@@ -68,7 +68,7 @@ func TestAdminManagesForeignRepo(t *testing.T) {
 		return w
 	}
 
-	w := call(http.MethodPut, `{"default_branch":"develop","integration_id":"`+integration.ID.String()+`"}`)
+	w := call(http.MethodPatch, `{"default_branch":"develop","integration_id":"`+integration.ID.String()+`"}`)
 	if w.Code != http.StatusOK {
 		t.Fatalf("save with the owner's integration: status = %d: %s", w.Code, w.Body)
 	}
@@ -86,9 +86,10 @@ func TestAdminManagesForeignRepo(t *testing.T) {
 		{"switch to another integration of the owner", `{"integration_id":"` + other.ID.String() + `"}`, http.StatusNotFound},
 		{"integration id no uuid", `{"integration_id":"acme"}`, http.StatusBadRequest},
 		{"empty branch", `{"default_branch":""}`, http.StatusUnprocessableEntity},
+		{"update without a field", `{}`, http.StatusUnprocessableEntity},
 		{"unsupported scheme", `{"git_url":"ftp://git.acme.example/acme/addons.git"}`, http.StatusUnprocessableEntity},
 	} {
-		if w := call(http.MethodPut, tc.body); w.Code != tc.status {
+		if w := call(http.MethodPatch, tc.body); w.Code != tc.status {
 			t.Errorf("%s: status = %d, want %d: %s", tc.name, w.Code, tc.status, w.Body)
 		}
 	}

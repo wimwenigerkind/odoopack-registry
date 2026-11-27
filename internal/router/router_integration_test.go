@@ -141,25 +141,29 @@ func TestUpdateAnswersTheResource(t *testing.T) {
 	if err := e.db.Create(&repo).Error; err != nil {
 		t.Fatal(err)
 	}
-	addon := models.Addon{Name: "acme_sale", RepoID: repo.ID}
+	addon := models.Addon{Name: "acme_sale", RepoID: repo.ID, Subpath: "addons/acme_sale", Visibility: models.VisibilityPrivate}
 	if err := e.db.Create(&addon).Error; err != nil {
 		t.Fatal(err)
 	}
 
-	w := e.do(http.MethodPut, "/api/v1/addons/"+addon.ID.String(), `{"name":"acme_sale_extra"}`, cookie)
+	w := e.do(http.MethodPatch, "/api/v1/addons/"+addon.ID.String(), `{"name":"acme_sale_extra"}`, cookie)
 	var gotAddon struct {
-		Name      string `json:"name"`
-		CanWrite  bool   `json:"can_write"`
-		CanManage bool   `json:"can_manage"`
+		Name       string `json:"name"`
+		Subpath    string `json:"subpath"`
+		Visibility string `json:"visibility"`
+		CanWrite   bool   `json:"can_write"`
+		CanManage  bool   `json:"can_manage"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &gotAddon); err != nil {
 		t.Fatalf("%v: %s", err, w.Body)
 	}
-	if w.Code != http.StatusOK || gotAddon.Name != "acme_sale_extra" || !gotAddon.CanWrite || !gotAddon.CanManage {
+	// A field the body leaves out keeps its value.
+	if w.Code != http.StatusOK || gotAddon.Name != "acme_sale_extra" || gotAddon.Subpath != "addons/acme_sale" ||
+		gotAddon.Visibility != "private" || !gotAddon.CanWrite || !gotAddon.CanManage {
 		t.Errorf("addon update: %d %s", w.Code, w.Body)
 	}
 
-	w = e.do(http.MethodPut, "/api/v1/repos/"+repo.ID.String(), `{"integration_id":"`+second.ID.String()+`"}`, cookie)
+	w = e.do(http.MethodPatch, "/api/v1/repos/"+repo.ID.String(), `{"integration_id":"`+second.ID.String()+`"}`, cookie)
 	var gotRepo struct {
 		CanManage   bool `json:"can_manage"`
 		Integration struct {

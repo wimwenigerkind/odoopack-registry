@@ -20,7 +20,7 @@ func TestSameOrigin(t *testing.T) {
 	}{
 		{"same origin", http.MethodPost, map[string]string{"Origin": "https://packages.example.com"}, http.StatusOK},
 		{"same origin with default port", http.MethodDelete, map[string]string{"Origin": "https://packages.example.com:443"}, http.StatusOK},
-		{"allowed cors origin", http.MethodPut, map[string]string{"Origin": "http://localhost:5173"}, http.StatusOK},
+		{"allowed cors origin", http.MethodPatch, map[string]string{"Origin": "http://localhost:5173"}, http.StatusOK},
 		{"foreign origin", http.MethodPost, map[string]string{"Origin": "https://evil.example.com"}, http.StatusForbidden},
 		{"foreign port", http.MethodPatch, map[string]string{"Origin": "http://localhost:6969"}, http.StatusForbidden},
 		{"opaque origin", http.MethodPost, map[string]string{"Origin": "null"}, http.StatusForbidden},

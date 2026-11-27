@@ -10,7 +10,7 @@ export function useUpdateAddon(id: string) {
     meta: { successMessage: "Changes saved", inlineError: true },
     mutationFn: (req) =>
       api<Addon>(`/api/v1/addons/${id}`, {
-        method: "PUT",
+        method: "PATCH",
         body: JSON.stringify(req),
       }),
     onSuccess: () => {
