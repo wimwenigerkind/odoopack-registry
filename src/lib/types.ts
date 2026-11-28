@@ -206,9 +206,16 @@ export interface Repo {
   addons?: Addon[]
 }
 
-// The single repo response says whether the caller may change or delete it.
+// The single repo response says whether the caller may change or delete it,
+// and to a manager whether the webhook has to be signed.
 export interface RepoDetail extends Repo {
   can_manage: boolean
+  webhook_secret_set?: boolean
+}
+
+// The plain webhook secret, which the server shows only once.
+export interface WebhookSecret {
+  secret: string
 }
 
 export interface Addon {

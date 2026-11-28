@@ -1,4 +1,4 @@
-import { Plus, Trash2 } from "lucide-react"
+import { KeyRound, Plus, RefreshCw, Trash2 } from "lucide-react"
 import { useState } from "react"
 import type { FormEvent } from "react"
 import { Link, useNavigate, useParams } from "react-router"
@@ -12,10 +12,17 @@ import { FormSection } from "@/components/form-section"
 import { MetaCell, MetaRow } from "@/components/meta"
 import { DangerZone } from "@/components/danger-zone"
 import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+  AlertTitle,
+  Badge,
   Button,
   buttonVariants,
   ConfirmDialog,
+  CopyButton,
   Field,
+  FieldDescription,
   FieldLabel,
   Input,
   Select,
@@ -31,7 +38,12 @@ import { useIntegrations } from "@/hooks/integrations/use-integrations"
 import { useDeleteRepo } from "@/hooks/repos/use-delete-repo"
 import { useRepo } from "@/hooks/repos/use-repo"
 import { useUpdateRepo } from "@/hooks/repos/use-update-repo"
-import type { Addon, Repo } from "@/lib/types"
+import {
+  useDeleteWebhookSecret,
+  useRotateWebhookSecret,
+} from "@/hooks/repos/use-webhook-secret"
+import { BACKEND_BASE } from "@/lib/api"
+import type { Addon, Repo, RepoDetail } from "@/lib/types"
 import { integrationLabel } from "@/lib/utils"
 import { VisibilityBadge } from "@/components/visibility-badge"
 import { QueryError } from "@/components/query-error"
@@ -108,6 +120,8 @@ export default function RepoDetailPage() {
       {repo.can_manage && (
         <>
           <RepoSettings key={repo.id} repo={repo} />
+          <Separator />
+          <RepoWebhook repo={repo} />
           <Separator />
         </>
       )}
@@ -238,6 +252,141 @@ function RepoSettings({ repo }: { repo: Repo }) {
         </div>
       </form>
     </FormSection>
+  )
+}
+
+const webhookDocsURL =
+  "https://github.com/wimwenigerkind/odoopack-registry/blob/main/charts/odoopack/README.md#forgejo-and-gitea-webhooks"
+
+function RepoWebhook({ repo }: { repo: RepoDetail }) {
+  const rotate = useRotateWebhookSecret(repo.id)
+  const remove = useDeleteWebhookSecret(repo.id)
+  const [secret, setSecret] = useState<string | null>(null)
+  const webhookURL = new URL(
+    "/webhooks/forgejo",
+    BACKEND_BASE || window.location.origin,
+  ).toString()
+  const secretSet = repo.webhook_secret_set ?? false
+
+  const generate = () =>
+    rotate.mutate(undefined, { onSuccess: (created) => setSecret(created.secret) })
+
+  return (
+    <>
+      <FormSection
+        title="Webhook"
+        description={
+          <>
+            Let Forgejo or Gitea sync the addons of this repository on every
+            push.{" "}
+            <a
+              href={webhookDocsURL}
+              target="_blank"
+              rel="noreferrer"
+              className="text-primary"
+            >
+              How to set it up
+            </a>
+          </>
+        }
+      >
+        <Field>
+          <FieldLabel htmlFor="webhook-url">Target URL</FieldLabel>
+          <div className="flex items-center gap-1">
+            <Input id="webhook-url" readOnly value={webhookURL} />
+            <CopyButton value={webhookURL} />
+          </div>
+          <FieldDescription>
+            Content type <code>application/json</code>, push events only.
+          </FieldDescription>
+        </Field>
+      </FormSection>
+
+      <FormSection
+        title="Webhook secret"
+        description="The forge signs every delivery with this secret. Once it is set, deliveries without a valid signature are refused, also with a token."
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          {secretSet ? (
+            <Badge variant="success">Set</Badge>
+          ) : (
+            <Badge variant="outline">Not set</Badge>
+          )}
+          <span className="text-sm text-muted-foreground">
+            {secretSet
+              ? "Only signed deliveries are accepted."
+              : "Deliveries need a token with the addons:sync scope."}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {secretSet ? (
+            <>
+              <ConfirmDialog
+                trigger={
+                  <Button variant="outline" size="sm" loading={rotate.isPending}>
+                    <RefreshCw className="size-4" />
+                    Rotate secret
+                  </Button>
+                }
+                title="Rotate the webhook secret?"
+                description="The current secret stops working at once. Enter the new one in the forge right away."
+                confirmLabel="Rotate secret"
+                onConfirm={generate}
+              />
+              <ConfirmDialog
+                trigger={
+                  <Button
+                    variant="destructive-outline"
+                    size="sm"
+                    loading={remove.isPending}
+                  >
+                    <Trash2 className="size-4" />
+                    Remove secret
+                  </Button>
+                }
+                title="Remove the webhook secret?"
+                description="Deliveries are then accepted without a signature again, with a token that has the addons:sync scope."
+                confirmLabel="Remove secret"
+                destructive
+                onConfirm={() =>
+                  remove.mutate(undefined, { onSuccess: () => setSecret(null) })
+                }
+              />
+            </>
+          ) : (
+            <Button size="sm" loading={rotate.isPending} onClick={generate}>
+              <KeyRound className="size-4" />
+              Generate secret
+            </Button>
+          )}
+        </div>
+
+        <FormError error={rotate.error ?? remove.error} />
+
+        {secret && (
+          <Alert>
+            <KeyRound />
+            <AlertTitle>Copy the webhook secret now</AlertTitle>
+            <AlertDescription>
+              It is shown only once. Paste it into the secret field of the
+              webhook in the forge.
+              <div className="mt-2 flex w-full items-center gap-1">
+                <code className="flex-1 truncate rounded-md bg-muted px-2 py-1 text-xs text-foreground">
+                  {secret}
+                </code>
+                <CopyButton value={secret} />
+              </div>
+            </AlertDescription>
+            <AlertAction>
+              <Button variant="ghost" size="sm" onClick={() => setSecret(null)}>
+                Done
+              </Button>
+            </AlertAction>
+          </Alert>
+        )}
+      </FormSection>
+    </>
   )
 }
 
