@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -219,6 +220,53 @@ func TestRegistryAuthContract(t *testing.T) {
 			if tc.token != "" {
 				req.Header.Set("Authorization", "Bearer "+tc.token)
 			}
+			rec := httptest.NewRecorder()
+			r.ServeHTTP(rec, req)
+			if rec.Code != tc.status {
+				t.Fatalf("status = %d, want %d: %s", rec.Code, tc.status, rec.Body)
+			}
+			if ok, errs := v.ValidateHttpResponse(req, rec.Result()); !ok {
+				for _, e := range errs {
+					t.Errorf("%s\n%v", e, e.SchemaValidationErrors)
+				}
+				t.Logf("body: %s", rec.Body)
+			}
+		})
+	}
+}
+
+// TestWebhookContract runs the real webhook handler and token middleware on
+// fake repositories and checks the answers against docs/openapi.yaml.
+func TestWebhookContract(t *testing.T) {
+	v := contractValidator(t)
+	owner := uuid.New()
+	created, expires := time.Now(), time.Now().Add(time.Hour)
+	tokens := fakeTokens{apitoken.Hash(plainToken): {Base: models.Base{CreatedAt: created}, UserID: &owner, Scopes: []string{apitoken.ScopeAddonsSync}, ExpiresAt: &expires}}
+	store := &fakeWebhookStore{}
+	store.add("https://git.acme.example/acme/addons.git", uuid.New(), "odp_whs_acme")
+	store.add("https://git.acme.example/acme/tools.git", owner, "")
+	r := webhookRouter(tokens, store)
+	push := `{"ref":"refs/heads/main","repository":{"full_name":"acme/addons","clone_url":"https://git.acme.example/acme/addons.git"}}`
+	tools := `{"repository":{"full_name":"acme/tools"}}`
+
+	tests := []struct {
+		name   string
+		req    webhookRequest
+		status int
+	}{
+		{"signed push", webhookRequest{signature: sign(push, "odp_whs_acme"), body: push}, http.StatusOK},
+		{"push with a token", webhookRequest{token: plainToken, body: tools}, http.StatusOK},
+		{"ignored event", webhookRequest{signature: sign(push, "odp_whs_acme"), event: "issues", body: push}, http.StatusAccepted},
+		{"missing auth", webhookRequest{body: push}, http.StatusUnauthorized},
+		{"bad signature", webhookRequest{signature: sign(push, "odp_whs_other"), body: push}, http.StatusUnauthorized},
+		{"token for the repository of another owner", webhookRequest{token: plainToken, body: push}, http.StatusOK},
+		{"broken json", webhookRequest{token: plainToken, body: `{"repository":`}, http.StatusBadRequest},
+		{"no repository", webhookRequest{token: plainToken, body: `{}`}, http.StatusUnprocessableEntity},
+		{"oversized payload", webhookRequest{token: plainToken, body: `{"pad":"` + strings.Repeat("x", maxWebhookBytes) + `"}`}, http.StatusRequestEntityTooLarge},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			req := tc.req.build()
 			rec := httptest.NewRecorder()
 			r.ServeHTTP(rec, req)
 			if rec.Code != tc.status {

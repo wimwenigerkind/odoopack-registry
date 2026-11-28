@@ -7,12 +7,14 @@ info:
     name: MIT
     identifier: MIT
   description: |
-    The registry API under `/registry/v1`, served by `cmd/web`. The `/api/v1`
-    routes of the web frontend are not part of this document yet.
+    The registry API under `/registry/v1` and the Forgejo webhook, served by
+    `cmd/web`. The `/api/v1` routes of the web frontend are not part of this
+    document yet.
 
     ## Authentication and instance mode
 
-    Every operation takes a token as `Authorization: Bearer <token>`. A
+    The webhook has its own rules, see `forgejoWebhook`. Every registry
+    operation takes a token as `Authorization: Bearer <token>`. A
     token is an opaque string; a client must not assume its length, prefix
     or lifetime, and must expect `401` at any time, for example when a short
     lived token expires.
@@ -72,6 +74,8 @@ security:
 tags:
   - name: registry
     description: Addon metadata and archives for package managers.
+  - name: webhooks
+    description: Pushes from a forge that start a sync.
 
 paths:
   /registry/v1/addons/{vendor}/{name}:
@@ -191,6 +195,136 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
+  /webhooks/forgejo:
+    post:
+      tags: [webhooks]
+      operationId: forgejoWebhook
+      summary: Sync the addons of a repository after a push
+      description: |
+        The push webhook of Forgejo and Gitea. It queues a sync of every addon
+        registered from the repository the payload names, which is matched
+        exactly against the git URL of each registered repository: host
+        (ignoring case and port) and path, without a `.git` suffix or a
+        trailing slash. The payload's `clone_url`, `html_url` and `ssh_url`
+        are used when present, else `full_name` alone matches the path on any
+        host.
+
+        A request proves itself in one of two ways:
+
+        - Signed: `X-Forgejo-Signature` (or `X-Gitea-Signature`) is the hex
+          HMAC-SHA256 of the raw body with the webhook secret of the
+          repository, which its owner generates on the repository page. The
+          request syncs that repository.
+        - A token with the scope `addons:sync` as `Authorization: Bearer
+          <token>`. The request syncs the matching repositories the token's
+          user owns, or the addons its service account may write. A
+          repository with a webhook secret refuses this and needs the
+          signature.
+
+        A token that is sent must be valid, also next to a signature. Every
+        event other than `push` is acknowledged with `202` and does nothing.
+        A repository, or a token, may deliver 30 requests at once and then
+        one every 2 seconds per server process; beyond that the answer is
+        `429`.
+      x-service: web
+      security:
+        - forgejoSignature: []
+        - bearerAuth: []
+      parameters:
+        - name: X-Forgejo-Event
+          in: header
+          description: The event; only `push` starts a sync.
+          schema: { type: string, examples: [push] }
+        - name: X-Gitea-Event
+          in: header
+          description: Read when `X-Forgejo-Event` is absent.
+          schema: { type: string, examples: [push] }
+        - name: X-Gitea-Signature
+          in: header
+          description: Read when `X-Forgejo-Signature` is absent.
+          schema: { type: string, pattern: '^[0-9a-fA-F]{64}$' }
+      requestBody:
+        required: true
+        description: At most 1 MiB. Everything outside `repository` is ignored.
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WebhookPayload' }
+            examples:
+              push:
+                value:
+                  ref: refs/heads/main
+                  repository:
+                    full_name: acme/addons
+                    clone_url: https://git.acme.example/acme/addons.git
+      responses:
+        '200':
+          description: The push was accepted; `queued` syncs were queued, possibly none.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [queued]
+                properties:
+                  queued: { type: integer, minimum: 0 }
+        '202':
+          description: The event is not `push` and was ignored.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, event]
+                properties:
+                  status: { type: string, const: ignored }
+                  event: { type: string, description: The event header as sent, empty when none was. }
+        '400':
+          description: '`malformed_request`: the body is not valid JSON.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401':
+          description: |
+            `unauthorized`: neither a signature nor a token was sent, the
+            token is unknown, expired or revoked, the signature does not match
+            the secret of a repository the payload names, or the repository
+            has a webhook secret and the request was not signed.
+          headers:
+            WWW-Authenticate:
+              description: '`Bearer realm="<base_url>"`, with `error="invalid_token"` when a token was sent but not accepted.'
+              schema: { type: string }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '403':
+          description: '`insufficient_scope`: the token lacks the scope `addons:sync`.'
+          headers:
+            WWW-Authenticate:
+              description: '`Bearer realm="<base_url>", error="insufficient_scope", scope="addons:sync"`.'
+              schema: { type: string }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '413':
+          description: '`payload_too_large`: the body is larger than 1 MiB.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422':
+          description: '`validation_failed`: a push with a token names no repository, or a `full_name` that is not `owner/name`.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '429':
+          description: '`too_many_requests`: the repository or token sent too many webhooks.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              schema: { type: integer }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -199,6 +333,14 @@ components:
       description: |
         A registry token: an opaque bearer string. See the description of
         the API for when it is needed and what it unlocks.
+    forgejoSignature:
+      type: apiKey
+      in: header
+      name: X-Forgejo-Signature
+      description: |
+        The hex HMAC-SHA256 of the raw request body with the webhook secret
+        of the repository, as Forgejo and Gitea send it. Only `forgejoWebhook`
+        takes it.
 
   parameters:
     Vendor:
@@ -319,6 +461,19 @@ components:
       type: string
       description: The constants of `internal/problem/validation.go`; both lists change together.
       enum: [required, invalid_format, too_short, too_long, too_small, too_large, too_few_items, too_many_items, duplicate, not_allowed]
+
+    # ------------------------------------------------------------ webhooks
+    WebhookPayload:
+      type: object
+      description: The part of a Forgejo or Gitea event payload that the webhook reads.
+      properties:
+        repository:
+          type: object
+          properties:
+            full_name: { type: string, description: '`owner/name`.', examples: [acme/addons] }
+            clone_url: { type: string, examples: ['https://git.acme.example/acme/addons.git'] }
+            html_url: { type: string, examples: ['https://git.acme.example/acme/addons'] }
+            ssh_url: { type: string, examples: ['git@git.acme.example:acme/addons.git'] }
 
     # ------------------------------------------------------------ names
     PackageName:
