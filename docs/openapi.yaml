@@ -64,7 +64,31 @@ info:
     - Errors are `application/problem+json` (RFC 9457) with a stable `code`.
       `type` is `about:blank` and `title` the HTTP status phrase until a page
       documents the codes.
-    - Any operation can answer `500 internal_error`.
+    - Any operation can answer `500 internal_error`, also when the server
+      panics.
+    - A path under `/registry/v1` that matches no operation answers `404
+      not_found`, and a method an operation does not take `405
+      method_not_allowed`, both as `application/problem+json`.
+
+    ## Compatibility
+
+    The v1 contract only changes in compatible ways. A client must:
+
+    - ignore fields it does not know, in responses and in problems;
+    - accept values it does not know in the sets that may grow, and treat
+      them as described there: `ErrorCode` and `FieldErrorCode` (as a
+      generic error of the HTTP status), `Dependency.access` (as
+      `forbidden`, never as `ok`) and `Version.type` (skip the version);
+    - not rely on `Problem.type`, `title` or `detail`, only on the status and
+      `code`.
+
+    Compatible, so they happen without a new version: new optional fields,
+    new values in the sets above, new error codes, new operations, and a
+    status that an operation answers for a new reason with an existing code.
+    Not compatible, so they need `/registry/v2`: removing or renaming a field
+    or a value, making an optional field required in a response, changing
+    the meaning, type or format of a field, value or code, and moving a known
+    situation to another status or code.
 
 servers:
   - url: https://registry.example.com
@@ -443,7 +467,10 @@ components:
       properties:
         type:
           type: string
-          const: about:blank
+          default: about:blank
+          description: |
+            `about:blank` today. A later version may send a URI that
+            documents the code; a client must not rely on either.
         title: { type: string, description: 'The HTTP status phrase, e.g. `Not Found`.' }
         status: { type: integer, minimum: 400, maximum: 599 }
         detail: { type: string, description: Human-readable explanation of this occurrence. }
@@ -455,20 +482,38 @@ components:
           items: { $ref: '#/components/schemas/FieldError' }
     ErrorCode:
       type: string
-      description: The constants of `internal/problem/problem.go`; both lists change together.
-      enum:
+      description: |
+        A set that grows: a new code is a compatible change, so a client
+        treats a code it does not know as a generic error of the HTTP status.
+        The known codes are the constants of `internal/problem/problem.go`;
+        both lists change together.
+
+        - `malformed_request` (400): the request cannot be parsed.
+        - `validation_failed` (422): fields are invalid, see `errors`.
+        - `unauthorized` (401): no valid credentials.
+        - `forbidden` (403): the caller may not do this.
+        - `insufficient_scope` (403): the token lacks a scope.
+        - `not_found` (404).
+        - `method_not_allowed` (405).
+        - `conflict` (409): the state does not allow it right now.
+        - `payload_too_large` (413).
+        - `too_many_requests` (429): retry after `Retry-After`.
+        - `internal_error` (500).
+        - `unavailable` (503): retry after `Retry-After`.
+      pattern: '^[a-z][a-z_]*$'
+      examples:
         - malformed_request
         - validation_failed
+        - unauthorized
+        - forbidden
+        - insufficient_scope
         - not_found
         - method_not_allowed
-        - forbidden
         - conflict
         - payload_too_large
         - too_many_requests
         - internal_error
-        - unauthorized
         - unavailable
-        - insufficient_scope
     FieldError:
       type: object
       required: [field, code, message]
@@ -478,8 +523,12 @@ components:
         message: { type: string }
     FieldErrorCode:
       type: string
-      description: The constants of `internal/problem/validation.go`; both lists change together.
-      enum: [required, invalid_format, too_short, too_long, too_small, too_large, too_few_items, too_many_items, duplicate, not_allowed]
+      description: |
+        A set that grows like `ErrorCode`; a client shows `message` for a
+        code it does not know. The known codes are the constants of
+        `internal/problem/validation.go`; both lists change together.
+      pattern: '^[a-z][a-z_]*$'
+      examples: [required, invalid_format, too_short, too_long, too_small, too_large, too_few_items, too_many_items, duplicate, not_allowed]
 
     # ------------------------------------------------------------ webhooks
     WebhookPayload:
@@ -538,6 +587,8 @@ components:
         One version of an addon (`registryapi.Version`). This registry
         always sends `type` `zip` with `digest` and `reference`; `git` is part
         of the shared format for registries that let a client clone instead.
+        `type` may grow: a client skips a version whose type it does not
+        know.
       required: [version, type, url]
       properties:
         version:
@@ -551,7 +602,8 @@ components:
           examples: [19.0.1.2.3, dev-main, dev-19.0]
         type:
           type: string
-          enum: [zip, git]
+          pattern: '^[a-z][a-z_]*$'
+          examples: [zip, git]
         url:
           type: string
           format: uri
@@ -603,13 +655,18 @@ components:
         - `forbidden`: an addon provides it, but the caller may not read it.
           Part of the shared format; this registry does not send it, since
           module names of private addons are secret.
+
+        `package` comes with `ok` and only then. `access` may grow; a client
+        treats a value it does not know as `forbidden`, never as `ok`
+        (`registryapi.Dep.Resolution`).
       required: [module, access]
       properties:
         module: { $ref: '#/components/schemas/ModuleName' }
         package: { $ref: '#/components/schemas/PackageName' }
         access:
           type: string
-          enum: [ok, forbidden, external]
+          pattern: '^[a-z][a-z_]*$'
+          examples: [ok, external, forbidden]
       if:
         properties: { access: { const: ok } }
       then:

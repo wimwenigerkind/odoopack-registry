@@ -17,8 +17,8 @@ import (
 // HeaderRequestID carries the id of a request on its response.
 const HeaderRequestID = "X-Request-ID"
 
-// Code is a value of the ErrorCode enum in docs/openapi.yaml; both lists
-// change together.
+// Code is a known value of ErrorCode in docs/openapi.yaml; both lists change
+// together.
 type Code string
 
 const (
