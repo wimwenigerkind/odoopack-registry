@@ -1,7 +1,9 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -122,7 +124,17 @@ func (h *IntegrationHandler) Delete(c *gin.Context) {
 		c.Error(err)
 		return
 	}
-	if err := lookup(h.integrations.Delete(id, userID), "integration not found"); err != nil {
+	err = h.integrations.Delete(id, userID)
+	var inUse *repository.IntegrationInUseError
+	if errors.As(err, &inUse) {
+		urls := make([]string, len(inUse.GitURLs))
+		for i, u := range inUse.GitURLs {
+			urls[i] = auth.RedactURLCredentials(u)
+		}
+		c.Error(problem.New(problem.Conflict, "the integration is used by "+strings.Join(urls, ", ")))
+		return
+	}
+	if err := lookup(err, "integration not found"); err != nil {
 		c.Error(err)
 		return
 	}

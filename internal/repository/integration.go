@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/wimwenigerkind/odoopack-registry/internal/crypto"
@@ -137,15 +138,39 @@ func (r *IntegrationRepository) GetByID(id uuid.UUID) (*models.OAuthIntegration,
 	return &it, nil
 }
 
+// IntegrationInUseError names the repositories that still clone with an
+// integration.
+type IntegrationInUseError struct {
+	GitURLs []string
+}
+
+func (e *IntegrationInUseError) Error() string {
+	return "repository: integration in use by " + strings.Join(e.GitURLs, ", ")
+}
+
+// Delete refuses an integration that a repository uses. The row lock makes a
+// repository that takes the integration meanwhile wait on the foreign key
+// and fail once the delete commits.
 func (r *IntegrationRepository) Delete(id, ownerID uuid.UUID) error {
-	res := r.db.Where("id = ? AND owner_id = ?", id, ownerID).Delete(&models.OAuthIntegration{})
-	if res.Error != nil {
-		return res.Error
-	}
-	if res.RowsAffected == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		var it models.OAuthIntegration
+		err := tx.Scopes(withoutTokens).Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND owner_id = ?", id, ownerID).First(&it).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		var urls []string
+		if err := tx.Model(&models.Repo{}).Where("integration_id = ?", id).Order("git_url").Pluck("git_url", &urls).Error; err != nil {
+			return err
+		}
+		if len(urls) > 0 {
+			return &IntegrationInUseError{GitURLs: urls}
+		}
+		return tx.Where("id = ?", id).Delete(&models.OAuthIntegration{}).Error
+	})
 }
 
 func (r *IntegrationRepository) UpdateTokens(it *models.OAuthIntegration) error {

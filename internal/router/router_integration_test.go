@@ -4,6 +4,7 @@ package router
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -175,5 +176,63 @@ func TestUpdateAnswersTheResource(t *testing.T) {
 	}
 	if w.Code != http.StatusOK || !gotRepo.CanManage || gotRepo.Integration.AccountName != "acme-ci" {
 		t.Errorf("repo update: %d %s", w.Code, w.Body)
+	}
+}
+
+// The foreign key from repos keeps an integration in use from being deleted;
+// the answer names the repositories instead of failing with 500.
+func TestDeleteIntegrationInUse(t *testing.T) {
+	e := newEnv(t, "private")
+	owner, cookie := e.login("acme-owner", false)
+	used := models.OAuthIntegration{Provider: "github", OwnerID: owner.ID, AccountName: "acme", AccessToken: "gho_one"}
+	unused := models.OAuthIntegration{Provider: "github", OwnerID: owner.ID, AccountName: "acme-ci", AccessToken: "gho_two"}
+	for _, it := range []*models.OAuthIntegration{&used, &unused} {
+		if err := e.db.Create(it).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	repos := []models.Repo{
+		{GitURL: "https://github.com/acme/sale.git", OwnerID: owner.ID, IntegrationID: &used.ID},
+		{GitURL: "https://github.com/acme/addons.git", OwnerID: owner.ID, IntegrationID: &used.ID},
+	}
+	if err := e.db.Create(&repos).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	w := e.do(http.MethodDelete, "/api/v1/me/integrations/"+used.ID.String(), "", cookie)
+	want := "the integration is used by https://github.com/acme/addons.git, https://github.com/acme/sale.git"
+	if w.Code != http.StatusConflict || detail(t, w) != want {
+		t.Errorf("used: %d %s, want 409 %q", w.Code, w.Body, want)
+	}
+	if err := e.db.First(&models.OAuthIntegration{}, "id = ?", used.ID).Error; err != nil {
+		t.Errorf("used integration: %v, want it kept", err)
+	}
+	if w := e.do(http.MethodDelete, "/api/v1/me/integrations/"+unused.ID.String(), "", cookie); w.Code != http.StatusNoContent {
+		t.Errorf("unused: %d %s, want 204", w.Code, w.Body)
+	}
+
+	if err := e.db.Model(&models.Repo{}).Where("integration_id = ?", used.ID).Update("integration_id", nil).Error; err != nil {
+		t.Fatal(err)
+	}
+	if w := e.do(http.MethodDelete, "/api/v1/me/integrations/"+used.ID.String(), "", cookie); w.Code != http.StatusNoContent {
+		t.Errorf("no longer used: %d %s, want 204", w.Code, w.Body)
+	}
+}
+
+// Without the check in the repository the database refuses the delete as
+// well, so a repository never loses its integration silently.
+func TestReposReferenceIntegrations(t *testing.T) {
+	e := newEnv(t, "private")
+	owner, _ := e.login("acme-owner", false)
+	it := models.OAuthIntegration{Provider: "github", OwnerID: owner.ID, AccountName: "acme", AccessToken: "gho_one"}
+	if err := e.db.Create(&it).Error; err != nil {
+		t.Fatal(err)
+	}
+	repo := models.Repo{GitURL: "https://github.com/acme/sale.git", OwnerID: owner.ID, IntegrationID: &it.ID}
+	if err := e.db.Create(&repo).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := e.db.Delete(&it).Error; !errors.Is(err, gorm.ErrForeignKeyViolated) {
+		t.Errorf("raw delete: err = %v, want ErrForeignKeyViolated", err)
 	}
 }
