@@ -362,9 +362,13 @@ func (c *Consumer) buildVersion(ctx context.Context, job models.SyncJob, remote 
 			return nil
 		}
 		if existing.Status == models.StatusReady && existing.RefValue == d.Ref.SHA {
-			if rc, err := c.storage.Get(ctx, existing.StorageKey); err == nil {
+			rc, err := c.storage.Get(ctx, existing.StorageKey)
+			if err == nil {
 				_ = rc.Close()
 				return nil
+			}
+			if !errors.Is(err, storage.ErrNotFound) {
+				return fmt.Errorf("check artifact: %w", err)
 			}
 			slog.Warn("artifact missing, rebuilding", "addon", job.Name, "version", d.Version, "storage_key", existing.StorageKey)
 		}

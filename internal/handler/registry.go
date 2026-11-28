@@ -165,7 +165,12 @@ func (h *RegistryHandler) Zipball(c *gin.Context) {
 		}
 		if len(candidates) > 0 {
 			for _, b := range candidates {
-				if rc, err := h.storage.Get(context.Background(), b.StorageKey); err == nil {
+				rc, err := h.get(c, b.StorageKey)
+				if err != nil {
+					c.Error(err)
+					return
+				}
+				if rc != nil {
 					streamZip(c, rc, addon.Name, b.Version, b.CommitSHA)
 					return
 				}
@@ -182,7 +187,12 @@ func (h *RegistryHandler) Zipball(c *gin.Context) {
 				c.Error(problem.New(problem.Conflict, fmt.Sprintf("version not ready: %s", av.Status)))
 				return
 			}
-			if rc, err := h.storage.Get(context.Background(), av.StorageKey); err == nil {
+			rc, err := h.get(c, av.StorageKey)
+			if err != nil {
+				c.Error(err)
+				return
+			}
+			if rc != nil {
 				streamZip(c, rc, addon.Name, av.Version, reference)
 				return
 			}
@@ -195,7 +205,12 @@ func (h *RegistryHandler) Zipball(c *gin.Context) {
 		return
 	}
 	for _, b := range builds {
-		if rc, err := h.storage.Get(context.Background(), b.StorageKey); err == nil {
+		rc, err := h.get(c, b.StorageKey)
+		if err != nil {
+			c.Error(err)
+			return
+		}
+		if rc != nil {
 			streamZip(c, rc, addon.Name, b.Version, reference)
 			return
 		}
@@ -205,14 +220,24 @@ func (h *RegistryHandler) Zipball(c *gin.Context) {
 	// <version>-<sha>.zip, so every known version name of this addon is
 	// probed in case one of them was built at this SHA at some point.
 	for _, v := range addon.Versions {
-		if rc, err := h.storage.Get(context.Background(), packageStorageKey(addon.ID, v.Version, reference)); err == nil {
+		rc, err := h.get(c, packageStorageKey(addon.ID, v.Version, reference))
+		if err != nil {
+			c.Error(err)
+			return
+		}
+		if rc != nil {
 			streamZip(c, rc, addon.Name, v.Version, reference)
 			return
 		}
 	}
 
 	pinnedKey := pinnedStorageKey(addon.ID, reference)
-	if rc, err := h.storage.Get(context.Background(), pinnedKey); err == nil {
+	rc, err := h.get(c, pinnedKey)
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	if rc != nil {
 		streamZip(c, rc, addon.Name, "pinned", reference)
 		return
 	}
@@ -289,6 +314,25 @@ func (h *RegistryHandler) digestCandidates(addon *models.Addon, want digest.Dige
 		candidates = append(candidates, models.Build{Version: av.Version, CommitSHA: av.RefValue, StorageKey: av.StorageKey})
 	}
 	return candidates, nil
+}
+
+// storageRetryAfter is the Retry-After in seconds of a 503 for a storage
+// failure; an outage of object storage is usually over within seconds.
+const storageRetryAfter = "5"
+
+// get opens key, with a nil reader for a missing object. Any other failure is
+// a 503, since the object may well exist and a 404 would make the client give
+// up on it.
+func (h *RegistryHandler) get(c *gin.Context, key string) (io.ReadCloser, error) {
+	rc, err := h.storage.Get(c.Request.Context(), key)
+	if errors.Is(err, storage.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		c.Header("Retry-After", storageRetryAfter)
+		return nil, problem.Wrap(problem.Unavailable, "storage unavailable", fmt.Errorf("get %s: %w", key, err))
+	}
+	return rc, nil
 }
 
 func expectedContentHash(versions []models.AddonVersion, reference string) string {
