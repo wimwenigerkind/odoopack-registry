@@ -20,6 +20,7 @@ import AdminServiceAccountsPage from "@/pages/admin/service-accounts.tsx";
 import AdminServiceAccountDetailPage from "@/pages/admin/service-account-detail.tsx";
 import { ServiceAccountGroupsTab } from "@/pages/admin/service-account-detail/groups-tab.tsx";
 import { ServiceAccountTokensTab } from "@/pages/admin/service-account-detail/tokens-tab.tsx";
+import { ServiceAccountWorkloadIdentityTab } from "@/pages/admin/service-account-detail/workload-identity-tab.tsx";
 import AdminUsersPage from "@/pages/admin/users.tsx";
 import AdminGroupsPage from "@/pages/admin/groups.tsx";
 import AdminGroupDetailPage from "@/pages/admin/group-detail.tsx";
@@ -74,6 +75,7 @@ const router = createBrowserRouter([
             children: [
               { index: true, element: <ServiceAccountTokensTab/> },
               { path: "groups", element: <ServiceAccountGroupsTab/> },
+              { path: "workload-identity", element: <ServiceAccountWorkloadIdentityTab/> },
             ],
           },
           {

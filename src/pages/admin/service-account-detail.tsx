@@ -1,15 +1,17 @@
-import { KeyRound, UsersRound } from "lucide-react"
+import { KeyRound, UsersRound, Workflow } from "lucide-react"
 import { Outlet, useParams } from "react-router"
 import { PageHeader } from "@/components/page-header"
 import { PageSpinner } from "@/components/ui"
 import { TabNav } from "@/components/tab-nav"
 import { QueryError } from "@/components/query-error"
 import { useServiceAccount, useServiceAccountTokens } from "@/hooks/admin/use-service-accounts"
+import { useWorkloadIdentityBindings } from "@/hooks/admin/use-workload-identity"
 
 export default function AdminServiceAccountDetailPage() {
   const { id = "" } = useParams()
   const { data: account, isLoading, error, refetch } = useServiceAccount(id)
   const { data: tokens } = useServiceAccountTokens(id)
+  const { data: bindings } = useWorkloadIdentityBindings(id)
 
   if (isLoading) return <PageSpinner />
   if (!account) return <QueryError error={error} what="service account" onRetry={refetch} />
@@ -31,6 +33,12 @@ export default function AdminServiceAccountDetailPage() {
         tabs={[
           { label: "Tokens", to: base, count: tokens?.length, icon: KeyRound },
           { label: "Groups", to: `${base}/groups`, count: account.groups.length, icon: UsersRound },
+          {
+            label: "Workload identity",
+            to: `${base}/workload-identity`,
+            count: bindings?.length,
+            icon: Workflow,
+          },
         ]}
       />
       <Outlet context={account} />

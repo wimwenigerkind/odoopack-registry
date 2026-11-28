@@ -47,6 +47,22 @@ export interface GroupServiceAccount extends ServiceAccount {
   added_at: string
 }
 
+// A CI token issuer from the registry's config.
+export interface WorkloadIdentityProvider {
+  name: string
+  issuer: string
+}
+
+export interface WorkloadIdentityBinding {
+  id: string
+  created_at: string
+  updated_at: string
+  service_account_id: string
+  provider: string
+  subject: string
+  last_used_at?: string | null
+}
+
 export interface GroupAddonAccess {
   group_id: string
   addon_id: string

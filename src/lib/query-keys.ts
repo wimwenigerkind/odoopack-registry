@@ -21,6 +21,9 @@ export const queryKeys = {
     ["admin", "groups", groupID, "service-accounts"] as const,
   serviceAccountTokens: (id: string) =>
     ["admin", "service-accounts", id, "tokens"] as const,
+  serviceAccountBindings: (id: string) =>
+    ["admin", "service-accounts", id, "workload-identity-bindings"] as const,
+  workloadIdentityProviders: () => ["admin", "workload-identity", "providers"] as const,
 
   tokens: () => ["me", "tokens"] as const,
   device: (userCode: string) => ["device", userCode] as const,
