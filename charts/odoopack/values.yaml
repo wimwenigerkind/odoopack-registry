@@ -156,6 +156,8 @@ migration:
 # Non-secret application config, rendered to config.yaml and read by viper.
 config:
   base_url: "http://localhost"
+  # private needs allow_register: false on public providers such as GitHub,
+  # see the README.
   instance:
     mode: public
   cors:
@@ -182,6 +184,10 @@ config:
   # auth.cookie_secure follows the scheme of base_url unless set explicitly.
   log:
     level: info
+  # Longest lifetime of a personal or service account token, in days. A token
+  # that outlives it is refused, also one issued before it was lowered.
+  tokens:
+    max_lifetime_days: 365
   # CI jobs exchange their OIDC token for a 15 minute service account token.
   # Off without providers. The token's audience must be base_url; jwks_url is
   # optional and defaults to the issuer's OIDC discovery. See the README.

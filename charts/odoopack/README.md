@@ -57,12 +57,13 @@ Non-secret settings live under `config` and are rendered into a `config.yaml` th
 | `podSecurityContext` | see [Security](#security) | Pod securityContext of the web and worker pods (uid `65532`) |
 | `securityContext` | see [Security](#security) | Container securityContext of web, worker and `migrate` |
 | `config.base_url` | `http://localhost` | Public base URL, must be set |
-| `config.instance.mode` | `public` | `public` or `private` |
+| `config.instance.mode` | `public` | `public` or `private`; private needs `allow_register: false` on public providers, see [Private mode](#private-mode) |
 | `config.storage.driver` | `s3` | Storage driver |
 | `config.storage.s3.*` | | S3 endpoint, region, bucket, access_key_id, flags |
 | `config.session.store` | `redis` | `redis`, or `memory` together with `dev_mode: true` |
 | `config.worker.count` | `2` | Builds one worker pod runs at once; sizes the worker's `/tmp`, see [Temp space](#temp-space) |
 | `config.auth.cookie_secure` | unset | Secure session cookies; unset, true when `base_url` is https |
+| `config.tokens.max_lifetime_days` | `365` | Longest lifetime of a personal or service account token, see [Token lifetime](#token-lifetime) |
 | `config.workload_identity.providers` | unset | CI token issuers for workload identity, see [Workload identity](#workload-identity) |
 | `extraConfig` | `{}` | Deep-merged over `config`, use for auth providers |
 | `secrets` | `{}` | Secret env vars rendered into a Secret |
@@ -214,6 +215,18 @@ extraConfig:
 secrets:
   AUTH_GITHUB_CLIENT_SECRET: "..."
 ```
+
+### Private mode
+
+On a private instance anonymous visitors see nothing, but every signed in user reads all public addons. A provider with `allow_register: true` lets anybody with an account there sign up, so on a public provider such as GitHub or Bitbucket it opens the instance to everyone. Set `allow_register: false` on those and keep it only on a provider whose accounts are your organization's, such as your Entra ID tenant or Forgejo instance; users of other providers then link them to an existing account on their profile. The web pods log a warning at startup for every provider with `allow_register: true` on a private instance.
+
+When somebody leaves, an admin disables them on the Users page: that ends their sessions, revokes their tokens and keeps them from signing in with any of their linked accounts. Enabling them again lets them sign in; the revoked tokens stay revoked.
+
+### Token lifetime
+
+Every personal and service account token expires: without a lifetime it gets 90 days, or `config.tokens.max_lifetime_days` when that is shorter, and a longer one than the maximum is refused. A token whose lifetime exceeds the maximum is refused when it is used, also one issued before the maximum was lowered, and so is a token from an old release without any expiry. Workload identity tokens live 15 minutes.
+
+An admin can suspend a service account on its page: every token of it, including the workload identity tokens of running jobs, is refused at once, and the token exchange refuses it too. Resuming it makes its tokens work again.
 
 ### Workload identity
 
