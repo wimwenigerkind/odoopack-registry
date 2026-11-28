@@ -61,7 +61,7 @@ func TestStoreDownRegistryStaysAnonymous(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	sessions := &downSessions{}
 	r := gin.New()
-	r.GET("/registry/v1/addons/*name", OptionalAuth(sessions, nil), RegistryAuth(&fakeTokens{}, "public", "https://registry.example.com", time.Now), whoami)
+	r.GET("/registry/v1/addons/*name", OptionalAuth(sessions, nil), RegistryAuth(&fakeTokens{}, testMaxLifetime, "public", "https://registry.example.com", time.Now), whoami)
 
 	w := serve(r, withSessionCookie(httptest.NewRequest(http.MethodGet, "/registry/v1/addons/acme_base.json", nil)))
 	if w.Code != http.StatusOK || w.Body.String() != "anonymous" {
@@ -76,10 +76,10 @@ func TestStoreDownBearerTokenStillWorks(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	userID := uuid.New()
 	tokens := &fakeTokens{byHash: map[string]models.APIToken{
-		apitoken.Hash("odp_acme"): {Base: models.Base{ID: uuid.New()}, UserID: &userID, Scopes: []string{apitoken.ScopeAddonsRead}},
+		apitoken.Hash("odp_acme"): expiring(userID, apitoken.ScopeAddonsRead),
 	}}
 	r := gin.New()
-	r.GET("/registry/v1/addons/*name", OptionalAuth(&downSessions{}, nil), RegistryAuth(tokens, "public", "https://registry.example.com", time.Now), whoami)
+	r.GET("/registry/v1/addons/*name", OptionalAuth(&downSessions{}, nil), RegistryAuth(tokens, testMaxLifetime, "public", "https://registry.example.com", time.Now), whoami)
 
 	req := withSessionCookie(httptest.NewRequest(http.MethodGet, "/registry/v1/addons/acme_base.json", nil))
 	req.Header.Set("Authorization", "Bearer odp_acme")

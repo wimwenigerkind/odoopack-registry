@@ -27,7 +27,8 @@ var Scopes = []string{ScopeAddonsRead, ScopeAddonsSync}
 
 const (
 	DefaultLifetimeDays = 90
-	MaxLifetimeDays     = 365
+	// DefaultMaxLifetimeDays is tokens.max_lifetime_days when unset.
+	DefaultMaxLifetimeDays = 365
 )
 
 // shownRandom is how many random characters after the prefix stay visible,

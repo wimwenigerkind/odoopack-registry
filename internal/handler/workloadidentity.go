@@ -41,8 +41,8 @@ type WorkloadIdentityHandler struct {
 }
 
 // NewWorkloadIdentityHandler takes a nil verifier as workload identity off.
-func NewWorkloadIdentityHandler(accounts *repository.ServiceAccountRepository, bindings *repository.WorkloadIdentityBindingRepository, tokens *repository.APITokenRepository, verifier *workload.Verifier, now func() time.Time) *WorkloadIdentityHandler {
-	return &WorkloadIdentityHandler{accounts: accounts, bindings: bindings, tokens: tokens, verifier: verifier, issuer: tokenissuer.New(tokens, now), now: now}
+func NewWorkloadIdentityHandler(accounts *repository.ServiceAccountRepository, bindings *repository.WorkloadIdentityBindingRepository, tokens *repository.APITokenRepository, issuer *tokenissuer.Issuer, verifier *workload.Verifier, now func() time.Time) *WorkloadIdentityHandler {
+	return &WorkloadIdentityHandler{accounts: accounts, bindings: bindings, tokens: tokens, verifier: verifier, issuer: issuer, now: now}
 }
 
 func (h *WorkloadIdentityHandler) ListProviders(c *gin.Context) {

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/wimwenigerkind/odoopack-registry/internal/apitoken"
 	"github.com/wimwenigerkind/odoopack-registry/internal/auth"
 	"github.com/wimwenigerkind/odoopack-registry/internal/config"
 	"github.com/wimwenigerkind/odoopack-registry/internal/database"
@@ -69,6 +70,7 @@ func newEnvDeps(t *testing.T, mode config.Mode, change func(*Deps)) *env {
 		States:   states,
 		Sessions: sessions,
 		Limits:   config.Limits{SyncInterval: time.Minute},
+		Tokens:   config.Tokens{MaxLifetimeDays: apitoken.DefaultMaxLifetimeDays},
 		Mode:     mode,
 		BaseURL:  testBaseURL,
 		Log:      slog.New(slog.DiscardHandler),

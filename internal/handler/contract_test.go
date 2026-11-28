@@ -13,11 +13,13 @@ import (
 	"github.com/google/uuid"
 	"github.com/pb33f/libopenapi"
 	validator "github.com/pb33f/libopenapi-validator"
+	"github.com/wimwenigerkind/odoopack-registry/internal/apitoken"
 	"github.com/wimwenigerkind/odoopack-registry/internal/config"
 	"github.com/wimwenigerkind/odoopack-registry/internal/middleware"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
 	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
+	"github.com/wimwenigerkind/odoopack-registry/internal/tokenissuer"
 )
 
 // The contract test runs without Postgres: the repositories are concrete gorm
@@ -190,6 +192,8 @@ func TestRegistryAuthContract(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	v := contractValidator(t)
 	never := func(c *gin.Context) { t.Errorf("handler ran for %s", c.Request.URL) }
+	expires := time.Now().Add(time.Hour)
+	syncOnly := &models.APIToken{Base: models.Base{CreatedAt: time.Now()}, UserID: new(uuid.New()), Scopes: []string{"addons:sync"}, ExpiresAt: &expires}
 
 	tests := []struct {
 		name   string
@@ -202,13 +206,13 @@ func TestRegistryAuthContract(t *testing.T) {
 		{"private without token", contractTokens{}, "private", "", "/registry/v1/addons/acme/health-check", http.StatusUnauthorized},
 		{"unknown token", contractTokens{}, "public", "odp_unknown", "/registry/v1/addons/essentials", http.StatusUnauthorized},
 		{"unknown token on zipball", contractTokens{}, "public", "odp_unknown", "/registry/v1/zipball/f1740dd9-ca0e-42fd-a63b-b553d3fd3882/6b6c390a387c81ee604b602e49ca6c35646cc619", http.StatusUnauthorized},
-		{"token without the read scope", contractTokens{token: &models.APIToken{UserID: new(uuid.New()), Scopes: []string{"addons:sync"}}}, "public", "odp_pat_sync", "/registry/v1/addons/acme/health-check", http.StatusForbidden},
+		{"token without the read scope", contractTokens{token: syncOnly}, "public", "odp_pat_sync", "/registry/v1/addons/acme/health-check", http.StatusForbidden},
 		{"token lookup fails", contractTokens{err: errors.New("connection refused")}, "public", "odp_any", "/registry/v1/addons/acme/health-check", http.StatusServiceUnavailable},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			r := gin.New()
-			auth := middleware.RegistryAuth(tc.tokens, tc.mode, contractBaseURL, time.Now)
+			auth := middleware.RegistryAuth(tc.tokens, tokenissuer.Days(apitoken.DefaultMaxLifetimeDays), tc.mode, contractBaseURL, time.Now)
 			r.GET("/registry/v1/addons/*name", auth, never)
 			r.GET("/registry/v1/zipball/:addon_id/:reference", auth, never)
 			req := httptest.NewRequest(http.MethodGet, contractBaseURL+tc.path, nil)

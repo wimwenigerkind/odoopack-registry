@@ -38,20 +38,37 @@ func (f *fakeTokens) TouchLastUsed(id uuid.UUID, _ time.Time) error {
 	return nil
 }
 
+// testMaxLifetime is the default of tokens.max_lifetime_days.
+const testMaxLifetime = apitoken.DefaultMaxLifetimeDays * 24 * time.Hour
+
+// expiring is a token of userID that lives an hour from now on.
+func expiring(userID uuid.UUID, scopes ...string) models.APIToken {
+	now := time.Now()
+	expiresAt := now.Add(time.Hour)
+	return models.APIToken{Base: models.Base{ID: uuid.New(), CreatedAt: now}, UserID: &userID, Scopes: scopes, ExpiresAt: &expiresAt}
+}
+
 func TestBearerToken(t *testing.T) {
 	now := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
+	created := now.Add(-24 * time.Hour)
 	past := now.Add(-time.Hour)
 	future := now.Add(time.Hour)
+	tooFar := created.Add(testMaxLifetime + time.Second)
 	userID := uuid.New()
 	const (
-		valid   = "odp_valid"
-		expired = "odp_expired"
-		later   = "odp_later"
+		valid    = "odp_valid"
+		expired  = "odp_expired"
+		forever  = "odp_forever"
+		tooLong  = "odp_too_long"
+		atTheMax = "odp_at_the_max"
 	)
+	atMax := created.Add(testMaxLifetime)
 	store := &fakeTokens{byHash: map[string]models.APIToken{
-		apitoken.Hash(valid):   {Base: models.Base{ID: uuid.New()}, UserID: &userID},
-		apitoken.Hash(expired): {Base: models.Base{ID: uuid.New()}, UserID: &userID, ExpiresAt: &past},
-		apitoken.Hash(later):   {Base: models.Base{ID: uuid.New()}, UserID: &userID, ExpiresAt: &future},
+		apitoken.Hash(valid):    {Base: models.Base{ID: uuid.New(), CreatedAt: created}, UserID: &userID, ExpiresAt: &future},
+		apitoken.Hash(expired):  {Base: models.Base{ID: uuid.New(), CreatedAt: created}, UserID: &userID, ExpiresAt: &past},
+		apitoken.Hash(forever):  {Base: models.Base{ID: uuid.New(), CreatedAt: created}, UserID: &userID},
+		apitoken.Hash(tooLong):  {Base: models.Base{ID: uuid.New(), CreatedAt: created}, UserID: &userID, ExpiresAt: &tooFar},
+		apitoken.Hash(atTheMax): {Base: models.Base{ID: uuid.New(), CreatedAt: created}, UserID: &userID, ExpiresAt: &atMax},
 	}}
 
 	tests := []struct {
@@ -60,8 +77,10 @@ func TestBearerToken(t *testing.T) {
 		ok     bool
 	}{
 		{"valid token", "Bearer " + valid, true},
-		{"token with an expiry ahead", "Bearer " + later, true},
+		{"token that lives the maximum", "Bearer " + atTheMax, true},
 		{"expired token", "Bearer " + expired, false},
+		{"token without expiry", "Bearer " + forever, false},
+		{"token that outlives the maximum", "Bearer " + tooLong, false},
 		{"unknown token", "Bearer odp_unknown", false},
 		{"stored hash sent as token", "Bearer " + apitoken.Hash(valid), false},
 		{"no bearer scheme", valid, false},
@@ -70,7 +89,7 @@ func TestBearerToken(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			store.touched = nil
-			got, err := bearerToken(tt.header, store, now)
+			got, err := bearerToken(tt.header, store, testMaxLifetime, now)
 			if ok := err == nil; ok != tt.ok {
 				t.Fatalf("ok = %v, want %v", ok, tt.ok)
 			}
@@ -93,9 +112,9 @@ func TestRegistryAuth(t *testing.T) {
 	userID := uuid.New()
 	past := time.Now().Add(-time.Hour)
 	store := &fakeTokens{byHash: map[string]models.APIToken{
-		apitoken.Hash("odp_valid"):   {Base: models.Base{ID: uuid.New()}, UserID: &userID, Scopes: []string{apitoken.ScopeAddonsRead}},
+		apitoken.Hash("odp_valid"):   expiring(userID, apitoken.ScopeAddonsRead),
 		apitoken.Hash("odp_expired"): {Base: models.Base{ID: uuid.New()}, UserID: &userID, Scopes: []string{apitoken.ScopeAddonsRead}, ExpiresAt: &past},
-		apitoken.Hash("odp_sync"):    {Base: models.Base{ID: uuid.New()}, UserID: &userID, Scopes: []string{apitoken.ScopeAddonsSync}},
+		apitoken.Hash("odp_sync"):    expiring(userID, apitoken.ScopeAddonsSync),
 	}}
 	down := &fakeTokens{err: errors.New("connection refused")}
 	const realm = "https://registry.example.com"
@@ -122,7 +141,7 @@ func TestRegistryAuth(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			r := gin.New()
-			r.GET("/registry/v1/addons/*name", RegistryAuth(tc.tokens, tc.mode, realm, time.Now), whoami)
+			r.GET("/registry/v1/addons/*name", RegistryAuth(tc.tokens, testMaxLifetime, tc.mode, realm, time.Now), whoami)
 			req := httptest.NewRequest(http.MethodGet, "/registry/v1/addons/acme/x", nil)
 			if tc.header != "" {
 				req.Header.Set("Authorization", tc.header)
@@ -146,13 +165,13 @@ func TestRegistryAuth(t *testing.T) {
 
 func TestRegistryAuthPrincipal(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	userID, tokenID := uuid.New(), uuid.New()
-	store := &fakeTokens{byHash: map[string]models.APIToken{
-		apitoken.Hash("odp_valid"): {Base: models.Base{ID: tokenID}, UserID: &userID, Scopes: []string{apitoken.ScopeAddonsRead}},
-	}}
+	userID := uuid.New()
+	tok := expiring(userID, apitoken.ScopeAddonsRead)
+	tokenID := tok.ID
+	store := &fakeTokens{byHash: map[string]models.APIToken{apitoken.Hash("odp_valid"): tok}}
 	var got Principal
 	r := gin.New()
-	r.GET("/registry/v1/addons/*name", RegistryAuth(store, "private", "https://registry.example.com", time.Now), func(c *gin.Context) {
+	r.GET("/registry/v1/addons/*name", RegistryAuth(store, testMaxLifetime, "private", "https://registry.example.com", time.Now), func(c *gin.Context) {
 		got, _ = CurrentPrincipal(c)
 	})
 	req := httptest.NewRequest(http.MethodGet, "/registry/v1/addons/acme/x", nil)
@@ -187,14 +206,15 @@ func TestPrincipalAllows(t *testing.T) {
 
 func TestBearerTokenOfServiceAccount(t *testing.T) {
 	for _, prefix := range []string{apitoken.ServiceAccountPrefix, apitoken.WorkloadPrefix} {
-		accountID, tokenID := uuid.New(), uuid.New()
-		store := &fakeTokens{byHash: map[string]models.APIToken{
-			apitoken.Hash(prefix + "ci"): {Base: models.Base{ID: tokenID}, ServiceAccountID: &accountID, Scopes: []string{apitoken.ScopeAddonsRead}},
-		}}
+		accountID := uuid.New()
+		tok := expiring(uuid.Nil, apitoken.ScopeAddonsRead)
+		tok.UserID, tok.ServiceAccountID = nil, &accountID
+		tokenID := tok.ID
+		store := &fakeTokens{byHash: map[string]models.APIToken{apitoken.Hash(prefix + "ci"): tok}}
 		c, _ := gin.CreateTestContext(httptest.NewRecorder())
 		c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
 
-		got, err := bearerToken("Bearer "+prefix+"ci", store, time.Now())
+		got, err := bearerToken("Bearer "+prefix+"ci", store, testMaxLifetime, time.Now())
 		if err != nil || got.Kind != PrincipalServiceAccount || got.ID != accountID || got.TokenID != tokenID {
 			t.Fatalf("%s: principal = %+v, %v", prefix, got, err)
 		}

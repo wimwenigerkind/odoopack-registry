@@ -36,7 +36,7 @@ func TestBindJSON(t *testing.T) {
 
 func TestRoutesNeedAUser(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	tokens, integrations := NewTokenHandler(nil), NewIntegrationHandler(nil, nil, nil, false)
+	tokens, integrations := NewTokenHandler(nil, nil), NewIntegrationHandler(nil, nil, nil, false)
 	authH := NewAuthHandler(nil, nil, nil, nil, nil, nil, false)
 	r := gin.New()
 	r.Use(problem.Handler(slog.New(slog.DiscardHandler)))

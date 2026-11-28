@@ -37,7 +37,7 @@ func TestCreateTokenRequestValidation(t *testing.T) {
 		{`{"name":"ci","scopes":["addons:write"]}`, false},
 		{`{"scopes":["addons:read"],"expires_in_days":30}`, false},
 	}
-	issuer := tokenissuer.New(discardStore{}, time.Now)
+	issuer := tokenissuer.New(discardStore{}, time.Now, apitoken.DefaultMaxLifetimeDays)
 	for _, tt := range tests {
 		var req createTokenRequest
 		if err := json.Unmarshal([]byte(tt.body), &req); err != nil {
@@ -82,7 +82,7 @@ func TestTokenResponses(t *testing.T) {
 }
 
 func TestInvalidTokenRequest(t *testing.T) {
-	err := invalidTokenRequest(&tokenissuer.InvalidError{Scopes: []int{1}, LifetimeTooLong: true})
+	err := invalidTokenRequest(&tokenissuer.InvalidError{Scopes: []int{1}, LifetimeTooLong: true, MaxLifetimeDays: 365})
 	var p *problem.Error
 	if !errors.As(err, &p) || p.Code != problem.ValidationFailed {
 		t.Fatalf("err = %v, want a %s problem", err, problem.ValidationFailed)

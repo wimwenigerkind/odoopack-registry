@@ -17,6 +17,7 @@ import (
 	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
 	"github.com/wimwenigerkind/odoopack-registry/internal/storage"
+	"github.com/wimwenigerkind/odoopack-registry/internal/tokenissuer"
 	"github.com/wimwenigerkind/odoopack-registry/internal/worker"
 	"github.com/wimwenigerkind/odoopack-registry/internal/workload"
 	"gorm.io/gorm"
@@ -32,6 +33,7 @@ type Deps struct {
 	States       auth.StateStore
 	Sessions     auth.SessionStore
 	Limits       config.Limits
+	Tokens       config.Tokens
 	Mode         config.Mode
 	BaseURL      string
 	Origins      []string
@@ -61,6 +63,8 @@ func New(d Deps) (*gin.Engine, error) {
 	deviceRepo := repository.NewDeviceAuthorizationRepository(d.DB)
 	bindingRepo := repository.NewWorkloadIdentityBindingRepository(d.DB)
 	queue := worker.NewQueue(d.DB)
+	issuer := tokenissuer.New(tokenRepo, now, d.Tokens.MaxLifetimeDays)
+	maxTokenLifetime := tokenissuer.Days(d.Tokens.MaxLifetimeDays)
 
 	addons := handler.NewAddonHandler(addonRepo, repoRepo, versionRepo, groupRepo, userRepo, integrationRepo, d.Storage, d.Mode)
 	repos := handler.NewRepoHandler(repoRepo, addonRepo, groupRepo, userRepo, integrationRepo, d.Mode)
@@ -70,12 +74,12 @@ func New(d Deps) (*gin.Engine, error) {
 	authH := handler.NewAuthHandler(d.Auth, d.States, d.Sessions, userRepo, groupRepo, integrationRepo, d.CookieSecure)
 	groups := handler.NewGroupHandler(groupRepo, userRepo, addonRepo)
 	users := handler.NewUserHandler(userRepo, groupRepo, d.Sessions)
-	tokens := handler.NewTokenHandler(tokenRepo)
-	serviceAccounts := handler.NewServiceAccountHandler(serviceAccountRepo, groupRepo, tokenRepo)
+	tokens := handler.NewTokenHandler(tokenRepo, issuer)
+	serviceAccounts := handler.NewServiceAccountHandler(serviceAccountRepo, groupRepo, tokenRepo, issuer)
 	integrations := handler.NewIntegrationHandler(d.Auth, d.States, integrationRepo, d.CookieSecure)
 	webhooks := handler.NewWebhookHandler(addonRepo, queue)
-	devices := handler.NewDeviceHandler(deviceRepo, tokenRepo, d.BaseURL, now)
-	workloads := handler.NewWorkloadIdentityHandler(serviceAccountRepo, bindingRepo, tokenRepo, d.WorkloadIdentity, now)
+	devices := handler.NewDeviceHandler(deviceRepo, issuer, d.BaseURL, now)
+	workloads := handler.NewWorkloadIdentityHandler(serviceAccountRepo, bindingRepo, tokenRepo, issuer, d.WorkloadIdentity, now)
 
 	problem.UseJSONFieldNames()
 	r := gin.New()
@@ -99,8 +103,8 @@ func New(d Deps) (*gin.Engine, error) {
 	requireAuth := middleware.RequireAuth(d.Sessions, userRepo)
 	requireAdmin := middleware.RequireAdmin(d.Sessions, userRepo)
 	optionalAuth := middleware.OptionalAuth(d.Sessions, userRepo)
-	registryAuth := middleware.RegistryAuth(tokenRepo, d.Mode, d.BaseURL, now)
-	webhookAuth := middleware.RequireToken(tokenRepo, d.BaseURL, apitoken.ScopeAddonsSync, now)
+	registryAuth := middleware.RegistryAuth(tokenRepo, maxTokenLifetime, d.Mode, d.BaseURL, now)
+	webhookAuth := middleware.RequireToken(tokenRepo, maxTokenLifetime, d.BaseURL, apitoken.ScopeAddonsSync, now)
 	sameOrigin := middleware.SameOrigin(append([]string{d.BaseURL}, d.Origins...))
 
 	api := r.Group("/api/v1", sameOrigin, problem.Handler(d.Log))

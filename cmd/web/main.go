@@ -91,6 +91,9 @@ func run() error {
 	}
 	defer sessionStore.Stop()
 
+	for _, name := range cfg.OpenRegistration() {
+		slog.Warn("instance is private but auth provider has allow_register true: anybody with an account there can sign up and read every public addon", "provider", name)
+	}
 	cookieSecure, insecure := config.CookieSecure(cfg.BaseURL, cfg.Auth.CookieSecure)
 	if insecure {
 		slog.Warn("auth.cookie_secure is false although base_url is https: session cookies are sent over plain http too")
@@ -104,6 +107,7 @@ func run() error {
 		States:           stateStore,
 		Sessions:         sessionStore,
 		Limits:           cfg.Limits,
+		Tokens:           cfg.Tokens,
 		Mode:             cfg.Instance.Mode,
 		BaseURL:          cfg.BaseURL,
 		Origins:          cfg.CORS.AllowedOrigins,

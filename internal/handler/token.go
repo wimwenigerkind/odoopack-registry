@@ -4,10 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/wimwenigerkind/odoopack-registry/internal/apitoken"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
 	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
@@ -19,8 +17,8 @@ type TokenHandler struct {
 	issuer *tokenissuer.Issuer
 }
 
-func NewTokenHandler(tokens *repository.APITokenRepository) *TokenHandler {
-	return &TokenHandler{tokens: tokens, issuer: tokenissuer.New(tokens, time.Now)}
+func NewTokenHandler(tokens *repository.APITokenRepository, issuer *tokenissuer.Issuer) *TokenHandler {
+	return &TokenHandler{tokens: tokens, issuer: issuer}
 }
 
 // createTokenRequest leaves the lifetime rules to tokenissuer.Request.
@@ -71,7 +69,7 @@ func invalidTokenRequest(invalid *tokenissuer.InvalidError) error {
 		fields = append(fields, problem.FieldError{Field: fmt.Sprintf("scopes[%d]", i), Code: problem.FieldNotAllowed, Message: "is not an allowed value"})
 	}
 	if invalid.LifetimeTooLong {
-		fields = append(fields, problem.FieldError{Field: "expires_in_days", Code: problem.FieldTooLarge, Message: fmt.Sprintf("must be at most %d", apitoken.MaxLifetimeDays)})
+		fields = append(fields, problem.FieldError{Field: "expires_in_days", Code: problem.FieldTooLarge, Message: fmt.Sprintf("must be at most %d", invalid.MaxLifetimeDays)})
 	}
 	return &problem.Error{Code: problem.ValidationFailed, Detail: "the request has invalid fields", Errors: fields}
 }

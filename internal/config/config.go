@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-playground/validator/v10"
 	"github.com/spf13/viper"
+	"github.com/wimwenigerkind/odoopack-registry/internal/apitoken"
 )
 
 // Config is the one schema of config.yaml, which web, worker and migrate
@@ -34,6 +35,7 @@ type Config struct {
 	Log              Log              `mapstructure:"log"`
 	Integrations     Integrations     `mapstructure:"integrations"`
 	Auth             Auth             `mapstructure:"auth"`
+	Tokens           Tokens           `mapstructure:"tokens"`
 	WorkloadIdentity WorkloadIdentity `mapstructure:"workload_identity"`
 	Limits           Limits           `mapstructure:"-"`
 }
@@ -129,6 +131,13 @@ type Provider struct {
 	GroupTeamMap        map[string][]string `mapstructure:"group_team_map"`
 }
 
+// Tokens bounds the API tokens of users and service accounts. A token that
+// outlives MaxLifetimeDays is refused even when it was issued under a higher
+// maximum.
+type Tokens struct {
+	MaxLifetimeDays int `mapstructure:"max_lifetime_days" validate:"min=1"`
+}
+
 // WorkloadIdentity is off without providers.
 type WorkloadIdentity struct {
 	Providers []WorkloadIdentityProvider `mapstructure:"providers" validate:"unique=Name,dive"`
@@ -185,6 +194,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("worker.health_address", "")
 	v.SetDefault("log.level", "info")
 	v.SetDefault("integrations.encryption_key", "")
+	v.SetDefault("tokens.max_lifetime_days", apitoken.DefaultMaxLifetimeDays)
 	setLimitDefaults(v)
 }
 
@@ -380,6 +390,23 @@ func validationErrors(err error, prefix string) []error {
 		errs = append(errs, fmt.Errorf("%s %s", key, rule))
 	}
 	return errs
+}
+
+// OpenRegistration names the providers that let anybody with an account there
+// sign up. On a private instance every signed in user reads all public
+// addons, so a public provider such as GitHub needs allow_register false.
+func (c *Config) OpenRegistration() []string {
+	if c.Instance.Mode != ModePrivate {
+		return nil
+	}
+	var names []string
+	for name, p := range c.Auth.Providers {
+		if p.AllowLogin && p.AllowRegister {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names
 }
 
 // MigrateOnStart reports whether the web binary migrates on start.

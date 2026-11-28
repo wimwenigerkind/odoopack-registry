@@ -14,6 +14,7 @@ import (
 	"github.com/wimwenigerkind/odoopack-registry/internal/middleware"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
 	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
+	"github.com/wimwenigerkind/odoopack-registry/internal/tokenissuer"
 )
 
 type fakeTokens map[string]models.APIToken
@@ -31,13 +32,14 @@ func (fakeTokens) TouchLastUsed(uuid.UUID, time.Time) error { return nil }
 func TestWebhookErrors(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	const readOnly = "odp_pat_fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+	created, expires := time.Now(), time.Now().Add(time.Hour)
 	tokens := fakeTokens{
-		apitoken.Hash(plainToken): {UserID: new(uuid.New()), Scopes: []string{apitoken.ScopeAddonsSync}},
-		apitoken.Hash(readOnly):   {UserID: new(uuid.New()), Scopes: []string{apitoken.ScopeAddonsRead}},
+		apitoken.Hash(plainToken): {Base: models.Base{CreatedAt: created}, UserID: new(uuid.New()), Scopes: []string{apitoken.ScopeAddonsSync}, ExpiresAt: &expires},
+		apitoken.Hash(readOnly):   {Base: models.Base{CreatedAt: created}, UserID: new(uuid.New()), Scopes: []string{apitoken.ScopeAddonsRead}, ExpiresAt: &expires},
 	}
 	r := gin.New()
 	r.Use(problem.Handler(slog.New(slog.DiscardHandler)))
-	r.POST("/webhooks/forgejo", middleware.RequireToken(tokens, "https://registry.example.com", apitoken.ScopeAddonsSync, time.Now), NewWebhookHandler(nil, nil).Forgejo)
+	r.POST("/webhooks/forgejo", middleware.RequireToken(tokens, tokenissuer.Days(apitoken.DefaultMaxLifetimeDays), "https://registry.example.com", apitoken.ScopeAddonsSync, time.Now), NewWebhookHandler(nil, nil).Forgejo)
 
 	for _, tc := range []struct {
 		name, token, body string

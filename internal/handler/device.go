@@ -50,8 +50,8 @@ type DeviceHandler struct {
 	now     func() time.Time
 }
 
-func NewDeviceHandler(devices *repository.DeviceAuthorizationRepository, tokens *repository.APITokenRepository, baseURL string, now func() time.Time) *DeviceHandler {
-	return &DeviceHandler{devices: devices, issuer: tokenissuer.New(tokens, now), baseURL: baseURL, now: now}
+func NewDeviceHandler(devices *repository.DeviceAuthorizationRepository, issuer *tokenissuer.Issuer, baseURL string, now func() time.Time) *DeviceHandler {
+	return &DeviceHandler{devices: devices, issuer: issuer, baseURL: baseURL, now: now}
 }
 
 type deviceCodeResponse struct {

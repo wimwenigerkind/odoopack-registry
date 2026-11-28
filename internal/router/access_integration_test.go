@@ -261,3 +261,47 @@ func TestSuspendServiceAccount(t *testing.T) {
 		t.Errorf("service account after resuming: %s, want no suspended_at", w.Body)
 	}
 }
+
+func TestTokenMaxLifetime(t *testing.T) {
+	e := newEnvDeps(t, config.ModePrivate, func(d *Deps) { d.Tokens.MaxLifetimeDays = 30 })
+	user, cookie := e.login("acme-dev", false)
+
+	w := e.do(http.MethodPost, "/api/v1/me/tokens", `{"name":"ci","scopes":["addons:read"],"expires_in_days":31}`, cookie)
+	if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "must be at most 30") {
+		t.Errorf("31 days: %d %s, want 422 at most 30", w.Code, w.Body)
+	}
+	var issued models.APIToken
+	if err := e.db.Where("token_hash = ?", apitoken.Hash(e.personalToken(cookie))).First(&issued).Error; err != nil {
+		t.Fatal(err)
+	}
+	if lifetime := issued.ExpiresAt.Sub(issued.CreatedAt); lifetime != 30*24*time.Hour {
+		t.Errorf("token without a lifetime lives %s, want the 30 days maximum", lifetime)
+	}
+
+	// Tokens issued before the maximum went down to 30 days, or before every
+	// token had to expire.
+	now := e.now()
+	for _, tc := range []struct {
+		name      string
+		createdAt time.Time
+		expiresAt *time.Time
+		ok        bool
+	}{
+		{"within the maximum", now.Add(-24 * time.Hour), new(now.Add(29 * 24 * time.Hour)), true},
+		{"beyond the maximum", now, new(now.Add(31 * 24 * time.Hour)), false},
+		{"beyond the maximum and expiring soon", now.Add(-60 * 24 * time.Hour), new(now.Add(time.Hour)), false},
+		{"without expiry", now, nil, false},
+	} {
+		plain, err := apitoken.Generate(apitoken.PersonalPrefix)
+		if err != nil {
+			t.Fatal(err)
+		}
+		prefix, lastFour := apitoken.DisplayParts(plain)
+		tok := models.APIToken{Base: models.Base{CreatedAt: tc.createdAt}, UserID: &user.ID, Name: tc.name, TokenHash: apitoken.Hash(plain),
+			Prefix: prefix, LastFour: lastFour, Scopes: []string{apitoken.ScopeAddonsRead}, ExpiresAt: tc.expiresAt}
+		if err := e.db.Create(&tok).Error; err != nil {
+			t.Fatal(err)
+		}
+		e.wantAccess(tc.name, nil, plain, tc.ok)
+	}
+}

@@ -171,6 +171,39 @@ func TestLoadWorkloadIdentityErrors(t *testing.T) {
 	}
 }
 
+func TestLoadTokens(t *testing.T) {
+	cfg, err := loadWith(t, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Tokens.MaxLifetimeDays != 365 {
+		t.Errorf("tokens.max_lifetime_days = %d, want 365 by default", cfg.Tokens.MaxLifetimeDays)
+	}
+	if _, err := loadWith(t, "tokens:\n  max_lifetime_days: 0\n", nil); err == nil || !strings.Contains(err.Error(), "tokens.max_lifetime_days must be at least 1") {
+		t.Errorf("load() = %v, want tokens.max_lifetime_days refused", err)
+	}
+	cfg, err = loadWith(t, "", map[string]string{"TOKENS_MAX_LIFETIME_DAYS": "30"})
+	if err != nil || cfg.Tokens.MaxLifetimeDays != 30 {
+		t.Errorf("tokens.max_lifetime_days from the environment = %v, %v, want 30", cfg, err)
+	}
+}
+
+func TestOpenRegistration(t *testing.T) {
+	providers := map[string]Provider{
+		"github": {Type: "github", AllowLogin: true, AllowRegister: true},
+		"acme":   {Type: "oidc", AllowLogin: true},
+		"gitea":  {Type: "forgejo", AllowRegister: true},
+	}
+	private := Config{Instance: Instance{Mode: ModePrivate}, Auth: Auth{Providers: providers}}
+	if got := private.OpenRegistration(); !slices.Equal(got, []string{"github"}) {
+		t.Errorf("private: %v, want github", got)
+	}
+	public := Config{Instance: Instance{Mode: ModePublic}, Auth: Auth{Providers: providers}}
+	if got := public.OpenRegistration(); got != nil {
+		t.Errorf("public: %v, want none", got)
+	}
+}
+
 func TestCookieSecure(t *testing.T) {
 	yes, no := true, false
 	for _, tc := range []struct {

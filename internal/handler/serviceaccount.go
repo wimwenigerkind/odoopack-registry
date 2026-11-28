@@ -21,8 +21,8 @@ type ServiceAccountHandler struct {
 	issuer   *tokenissuer.Issuer
 }
 
-func NewServiceAccountHandler(accounts *repository.ServiceAccountRepository, groups *repository.GroupRepository, tokens *repository.APITokenRepository) *ServiceAccountHandler {
-	return &ServiceAccountHandler{accounts: accounts, groups: groups, tokens: tokens, issuer: tokenissuer.New(tokens, time.Now)}
+func NewServiceAccountHandler(accounts *repository.ServiceAccountRepository, groups *repository.GroupRepository, tokens *repository.APITokenRepository, issuer *tokenissuer.Issuer) *ServiceAccountHandler {
+	return &ServiceAccountHandler{accounts: accounts, groups: groups, tokens: tokens, issuer: issuer}
 }
 
 type createServiceAccountRequest struct {

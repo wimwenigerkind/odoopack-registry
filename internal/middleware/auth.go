@@ -147,8 +147,8 @@ type TokenStore interface {
 // on 404, so an expired token would resolve a private name from a public
 // registry. For the same reason a private instance answers 401 to a request
 // without a token.
-func RegistryAuth(tokens TokenStore, mode config.Mode, realm string, now func() time.Time) gin.HandlerFunc {
-	requireToken := RequireToken(tokens, realm, apitoken.ScopeAddonsRead, now)
+func RegistryAuth(tokens TokenStore, maxLifetime time.Duration, mode config.Mode, realm string, now func() time.Time) gin.HandlerFunc {
+	requireToken := RequireToken(tokens, maxLifetime, realm, apitoken.ScopeAddonsRead, now)
 	return func(c *gin.Context) {
 		if c.GetHeader("Authorization") == "" && mode != config.ModePrivate {
 			return
@@ -157,15 +157,16 @@ func RegistryAuth(tokens TokenStore, mode config.Mode, realm string, now func() 
 	}
 }
 
-// RequireToken accepts a request only with a bearer token that has scope.
-func RequireToken(tokens TokenStore, realm, scope string, now func() time.Time) gin.HandlerFunc {
+// RequireToken accepts a request only with a bearer token that has scope and
+// a lifetime of at most maxLifetime.
+func RequireToken(tokens TokenStore, maxLifetime time.Duration, realm, scope string, now func() time.Time) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		header := c.GetHeader("Authorization")
 		if header == "" {
 			abortUnauthorized(c, realm, "", "this registry needs a token")
 			return
 		}
-		principal, err := bearerToken(header, tokens, now())
+		principal, err := bearerToken(header, tokens, maxLifetime, now())
 		switch {
 		case errors.Is(err, errInvalidToken):
 			abortUnauthorized(c, realm, "invalid_token", "the token is unknown, expired or revoked")
@@ -194,8 +195,10 @@ func abortUnauthorized(c *gin.Context, realm, bearerError, detail string) {
 var errInvalidToken = errors.New("invalid token")
 
 // bearerToken returns errInvalidToken for a header that carries no valid,
-// unexpired token, and any other error when the lookup itself failed.
-func bearerToken(header string, tokens TokenStore, now time.Time) (Principal, error) {
+// unexpired token, and any other error when the lookup itself failed. A token
+// that lives longer than maxLifetime, issued before the maximum was lowered or
+// without any expiry, is not valid either.
+func bearerToken(header string, tokens TokenStore, maxLifetime time.Duration, now time.Time) (Principal, error) {
 	const prefix = "Bearer "
 	if tokens == nil || !strings.HasPrefix(header, prefix) {
 		return Principal{}, errInvalidToken
@@ -211,7 +214,7 @@ func bearerToken(header string, tokens TokenStore, now time.Time) (Principal, er
 	if err != nil {
 		return Principal{}, err
 	}
-	if tok == nil || apitoken.Expired(tok.ExpiresAt, now) {
+	if tok == nil || tok.ExpiresAt == nil || apitoken.Expired(tok.ExpiresAt, now) || tok.ExpiresAt.Sub(tok.CreatedAt) > maxLifetime {
 		return Principal{}, errInvalidToken
 	}
 	p := Principal{TokenID: tok.ID, Scopes: tok.Scopes}

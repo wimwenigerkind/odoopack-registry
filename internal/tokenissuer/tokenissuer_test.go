@@ -33,7 +33,7 @@ func TestIssueForUser(t *testing.T) {
 	store := &memoryStore{}
 	userID := uuid.New()
 
-	plain, tok, err := New(store, fixedNow).Issue(Request{Owner: User(userID), Name: "ci", Scopes: []string{"addons:sync", "addons:read", "addons:sync"}, Lifetime: Days(30)})
+	plain, tok, err := New(store, fixedNow, apitoken.DefaultMaxLifetimeDays).Issue(Request{Owner: User(userID), Name: "ci", Scopes: []string{"addons:sync", "addons:read", "addons:sync"}, Lifetime: Days(30)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestIssueForUser(t *testing.T) {
 func TestIssueForServiceAccount(t *testing.T) {
 	accountID := uuid.New()
 
-	plain, tok, err := New(&memoryStore{}, fixedNow).Issue(Request{Owner: ServiceAccount(accountID), Name: "ci", Scopes: []string{"addons:read"}})
+	plain, tok, err := New(&memoryStore{}, fixedNow, apitoken.DefaultMaxLifetimeDays).Issue(Request{Owner: ServiceAccount(accountID), Name: "ci", Scopes: []string{"addons:read"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,19 +88,19 @@ func TestIssueRejects(t *testing.T) {
 		want InvalidError
 	}{
 		{"unknown scopes", Request{Scopes: []string{"addons:read", "addons:write", "admin"}}, InvalidError{Scopes: []int{1, 2}}},
-		{"lifetime too long", Request{Scopes: []string{"addons:read"}, Lifetime: Days(apitoken.MaxLifetimeDays) + time.Second}, InvalidError{LifetimeTooLong: true}},
-		{"both", Request{Scopes: []string{"addons:write"}, Lifetime: Days(apitoken.MaxLifetimeDays) + time.Second}, InvalidError{Scopes: []int{0}, LifetimeTooLong: true}},
+		{"lifetime too long", Request{Scopes: []string{"addons:read"}, Lifetime: Days(apitoken.DefaultMaxLifetimeDays) + time.Second}, InvalidError{LifetimeTooLong: true, MaxLifetimeDays: apitoken.DefaultMaxLifetimeDays}},
+		{"both", Request{Scopes: []string{"addons:write"}, Lifetime: Days(apitoken.DefaultMaxLifetimeDays) + time.Second}, InvalidError{Scopes: []int{0}, LifetimeTooLong: true, MaxLifetimeDays: apitoken.DefaultMaxLifetimeDays}},
 	}
 	for _, tt := range tests {
 		store := &memoryStore{}
 		tt.req.Owner, tt.req.Name = User(uuid.New()), "ci"
-		_, _, err := New(store, fixedNow).Issue(tt.req)
+		_, _, err := New(store, fixedNow, apitoken.DefaultMaxLifetimeDays).Issue(tt.req)
 		var invalid *InvalidError
 		if !errors.As(err, &invalid) {
 			t.Errorf("%s: err = %v, want an InvalidError", tt.name, err)
 			continue
 		}
-		if !slices.Equal(invalid.Scopes, tt.want.Scopes) || invalid.LifetimeTooLong != tt.want.LifetimeTooLong {
+		if !slices.Equal(invalid.Scopes, tt.want.Scopes) || invalid.LifetimeTooLong != tt.want.LifetimeTooLong || invalid.MaxLifetimeDays != tt.want.MaxLifetimeDays {
 			t.Errorf("%s: err = %+v, want %+v", tt.name, *invalid, tt.want)
 		}
 		if len(store.created) != 0 {
@@ -108,7 +108,7 @@ func TestIssueRejects(t *testing.T) {
 		}
 	}
 
-	_, _, err := New(&memoryStore{}, fixedNow).Issue(Request{Name: "ci", Scopes: []string{"addons:read"}})
+	_, _, err := New(&memoryStore{}, fixedNow, apitoken.DefaultMaxLifetimeDays).Issue(Request{Name: "ci", Scopes: []string{"addons:read"}})
 	if !errors.Is(err, ErrNoOwner) {
 		t.Errorf("token without owner: err = %v, want ErrNoOwner", err)
 	}
@@ -116,14 +116,14 @@ func TestIssueRejects(t *testing.T) {
 
 func TestIssueStoreFails(t *testing.T) {
 	failed := errors.New("database down")
-	plain, _, err := New(&memoryStore{err: failed}, fixedNow).Issue(Request{Owner: User(uuid.New()), Name: "ci", Scopes: []string{"addons:read"}})
+	plain, _, err := New(&memoryStore{err: failed}, fixedNow, apitoken.DefaultMaxLifetimeDays).Issue(Request{Owner: User(uuid.New()), Name: "ci", Scopes: []string{"addons:read"}})
 	if !errors.Is(err, failed) || plain != "" {
 		t.Errorf("plain = %q, err = %v, want no token and the store error", plain, err)
 	}
 }
 
 func TestIssueShortLifetime(t *testing.T) {
-	_, tok, err := New(&memoryStore{}, fixedNow).Issue(Request{Owner: ServiceAccount(uuid.New()), Name: "ci", Scopes: []string{"addons:read"}, Lifetime: 15 * time.Minute})
+	_, tok, err := New(&memoryStore{}, fixedNow, apitoken.DefaultMaxLifetimeDays).Issue(Request{Owner: ServiceAccount(uuid.New()), Name: "ci", Scopes: []string{"addons:read"}, Lifetime: 15 * time.Minute})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestIssueShortLifetime(t *testing.T) {
 }
 
 func TestDaysDoesNotOverflow(t *testing.T) {
-	if got := Days(1 << 62); got <= Days(apitoken.MaxLifetimeDays) {
+	if got := Days(1 << 62); got <= Days(apitoken.DefaultMaxLifetimeDays) {
 		t.Errorf("Days(1<<62) = %v, want more than the maximum", got)
 	}
 	if got := Days(2); got != 48*time.Hour {
@@ -141,9 +141,25 @@ func TestDaysDoesNotOverflow(t *testing.T) {
 	}
 }
 
+func TestIssueCapsTheDefaultLifetime(t *testing.T) {
+	issuer := New(&memoryStore{}, fixedNow, 30)
+	_, tok, err := issuer.Issue(Request{Owner: User(uuid.New()), Name: "ci", Scopes: []string{"addons:read"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := now.AddDate(0, 0, 30); tok.ExpiresAt == nil || !tok.ExpiresAt.Equal(want) || !tok.CreatedAt.Equal(now) {
+		t.Errorf("ExpiresAt = %v, CreatedAt = %v, want %v and %v", tok.ExpiresAt, tok.CreatedAt, want, now)
+	}
+	_, _, err = issuer.Issue(Request{Owner: User(uuid.New()), Name: "ci", Scopes: []string{"addons:read"}, Lifetime: Days(31)})
+	var invalid *InvalidError
+	if !errors.As(err, &invalid) || invalid.MaxLifetimeDays != 30 {
+		t.Errorf("31 days under a maximum of 30: err = %v", err)
+	}
+}
+
 func TestIssueForWorkload(t *testing.T) {
 	accountID := uuid.New()
-	plain, tok, err := New(&memoryStore{}, fixedNow).Issue(Request{Owner: Workload(accountID), Name: "ci", Scopes: []string{"addons:read"}, Lifetime: 15 * time.Minute})
+	plain, tok, err := New(&memoryStore{}, fixedNow, apitoken.DefaultMaxLifetimeDays).Issue(Request{Owner: Workload(accountID), Name: "ci", Scopes: []string{"addons:read"}, Lifetime: 15 * time.Minute})
 	if err != nil {
 		t.Fatal(err)
 	}

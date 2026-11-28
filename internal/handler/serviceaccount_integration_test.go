@@ -21,6 +21,7 @@ import (
 	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
 	"github.com/wimwenigerkind/odoopack-registry/internal/testdb"
+	"github.com/wimwenigerkind/odoopack-registry/internal/tokenissuer"
 )
 
 func TestServiceAccountAdmin(t *testing.T) {
@@ -54,7 +55,7 @@ func TestServiceAccountAdmin(t *testing.T) {
 	}
 	adminSession, memberSession := session(admin), session(member)
 
-	h := NewServiceAccountHandler(accounts, groups, tokens)
+	h := NewServiceAccountHandler(accounts, groups, tokens, tokenissuer.New(tokens, time.Now, apitoken.DefaultMaxLifetimeDays))
 	problem.UseJSONFieldNames()
 	r := gin.New()
 	r.Use(problem.Handler(slog.New(slog.DiscardHandler)))
