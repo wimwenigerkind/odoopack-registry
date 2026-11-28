@@ -46,6 +46,7 @@ var schema = []any{
 	&models.GroupAddonAccess{},
 	&models.ServiceAccount{},
 	&models.APIToken{},
+	&models.DeviceAuthorization{},
 }
 
 const (

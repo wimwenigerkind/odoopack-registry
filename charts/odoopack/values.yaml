@@ -230,6 +230,7 @@ ingress:
     - /auth
     - /integrations
     - /webhooks
+    - /oauth
 
 # NetworkPolicies for the release's pods: deny all ingress and egress, then
 # allow what each component needs. Needs a CNI that enforces NetworkPolicy.

@@ -36,10 +36,16 @@ type Deps struct {
 	Origins      []string
 	CookieSecure bool
 	Log          *slog.Logger
+	// Now is time.Now when nil; tests move it to expire device codes.
+	Now func() time.Time
 }
 
 // New is the engine that production serves and endpoint tests call.
 func New(d Deps) (*gin.Engine, error) {
+	now := d.Now
+	if now == nil {
+		now = time.Now
+	}
 	addonRepo := repository.NewAddonRepository(d.DB)
 	repoRepo := repository.NewRepoRepository(d.DB)
 	versionRepo := repository.NewAddonVersionRepository(d.DB)
@@ -49,6 +55,7 @@ func New(d Deps) (*gin.Engine, error) {
 	serviceAccountRepo := repository.NewServiceAccountRepository(d.DB)
 	syncTriggerRepo := repository.NewSyncTriggerRepository(d.DB)
 	integrationRepo := repository.NewIntegrationRepository(d.DB, d.Cipher)
+	deviceRepo := repository.NewDeviceAuthorizationRepository(d.DB)
 	queue := worker.NewQueue(d.DB)
 
 	addons := handler.NewAddonHandler(addonRepo, repoRepo, versionRepo, groupRepo, userRepo, integrationRepo, d.Storage, d.Mode)
@@ -63,6 +70,7 @@ func New(d Deps) (*gin.Engine, error) {
 	serviceAccounts := handler.NewServiceAccountHandler(serviceAccountRepo, groupRepo, tokenRepo)
 	integrations := handler.NewIntegrationHandler(d.Auth, d.States, integrationRepo, d.CookieSecure)
 	webhooks := handler.NewWebhookHandler(addonRepo, queue)
+	devices := handler.NewDeviceHandler(deviceRepo, tokenRepo, d.BaseURL, now)
 
 	problem.UseJSONFieldNames()
 	r := gin.New()
@@ -116,6 +124,9 @@ func New(d Deps) (*gin.Engine, error) {
 		api.GET("/me/integrations", requireAuth, integrations.List)
 		api.DELETE("/me/integrations/:id", requireAuth, integrations.Delete)
 		api.DELETE("/me/identities/:id", requireAuth, authH.UnlinkIdentity)
+
+		api.GET("/device/:user_code", requireAuth, devices.Get)
+		api.POST("/device/:user_code", requireAuth, devices.Decide)
 	}
 
 	if d.Mode == config.ModePrivate {
@@ -148,6 +159,14 @@ func New(d Deps) (*gin.Engine, error) {
 	{
 		reg.GET("/addons/*name", registryAuth, registry.Get)
 		reg.GET("/zipball/:addon_id/:reference", registryAuth, registry.Zipball)
+	}
+
+	// The CLI has no session and sends no Origin; it proves itself with the
+	// device code alone.
+	oauth := r.Group("/oauth", problem.Handler(d.Log))
+	{
+		oauth.POST("/device/code", devices.Code)
+		oauth.POST("/token", devices.Token)
 	}
 
 	r.GET("/auth/providers", authH.ListProviders)

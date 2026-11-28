@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -29,6 +30,8 @@ type env struct {
 	sessions auth.SessionStore
 	states   auth.StateStore
 	engine   *gin.Engine
+	// offset moves the clock of the engine, not of the session store.
+	offset atomic.Int64
 }
 
 func newEnv(t *testing.T, mode config.Mode) *env {
@@ -45,6 +48,7 @@ func newEnv(t *testing.T, mode config.Mode) *env {
 	sessions, states := auth.NewMemorySessionStore(), auth.NewMemoryStateStore()
 	t.Cleanup(sessions.Stop)
 	t.Cleanup(states.Stop)
+	e := &env{t: t, db: db, sessions: sessions, states: states}
 	engine, err := New(Deps{
 		DB:       db,
 		Storage:  store,
@@ -55,11 +59,17 @@ func newEnv(t *testing.T, mode config.Mode) *env {
 		Mode:     mode,
 		BaseURL:  testBaseURL,
 		Log:      slog.New(slog.DiscardHandler),
+		Now:      func() time.Time { return time.Now().Add(time.Duration(e.offset.Load())) },
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &env{t: t, db: db, sessions: sessions, states: states, engine: engine}
+	e.engine = engine
+	return e
+}
+
+func (e *env) advance(d time.Duration) {
+	e.offset.Add(int64(d))
 }
 
 // login creates a user and returns the cookie of a session for them.

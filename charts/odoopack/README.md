@@ -69,7 +69,7 @@ Non-secret settings live under `config` and are rendered into a `config.yaml` th
 | `extraEnv` | `[]` | Extra env vars for all backend pods |
 | `extraEnvFrom` | `[]` | Extra envFrom sources |
 | `ingress.enabled` | `false` | Path-split ingress (API to web, rest to frontend) |
-| `ingress.backendPaths` | `/api`, `/registry`, `/auth`, `/integrations`, `/webhooks` | Path prefixes routed to the web service |
+| `ingress.backendPaths` | `/api`, `/registry`, `/auth`, `/integrations`, `/webhooks`, `/oauth` | Path prefixes routed to the web service |
 | `networkPolicy.*` | disabled | See [Network policies](#network-policies) |
 
 ### Database migrations
