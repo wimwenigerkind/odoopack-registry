@@ -119,8 +119,8 @@ type TokenStore interface {
 // on 404, so an expired token would resolve a private name from a public
 // registry. For the same reason a private instance answers 401 to a request
 // without a token.
-func RegistryAuth(tokens TokenStore, mode config.Mode, realm string) gin.HandlerFunc {
-	requireToken := RequireToken(tokens, realm, apitoken.ScopeAddonsRead)
+func RegistryAuth(tokens TokenStore, mode config.Mode, realm string, now func() time.Time) gin.HandlerFunc {
+	requireToken := RequireToken(tokens, realm, apitoken.ScopeAddonsRead, now)
 	return func(c *gin.Context) {
 		if c.GetHeader("Authorization") == "" && mode != config.ModePrivate {
 			return
@@ -130,14 +130,14 @@ func RegistryAuth(tokens TokenStore, mode config.Mode, realm string) gin.Handler
 }
 
 // RequireToken accepts a request only with a bearer token that has scope.
-func RequireToken(tokens TokenStore, realm, scope string) gin.HandlerFunc {
+func RequireToken(tokens TokenStore, realm, scope string, now func() time.Time) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		header := c.GetHeader("Authorization")
 		if header == "" {
 			abortUnauthorized(c, realm, "", "this registry needs a token")
 			return
 		}
-		principal, err := bearerToken(header, tokens, time.Now())
+		principal, err := bearerToken(header, tokens, now())
 		switch {
 		case errors.Is(err, errInvalidToken):
 			abortUnauthorized(c, realm, "invalid_token", "the token is unknown, expired or revoked")

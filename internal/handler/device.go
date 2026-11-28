@@ -170,17 +170,8 @@ func parseScopes(raw string) ([]string, bool) {
 	return slices.Compact(scopes), true
 }
 
-func (h *DeviceHandler) Token(c *gin.Context) {
-	oauthForm(c)
-	switch grant := c.PostForm("grant_type"); grant {
-	case deviceGrantType:
-	case "":
-		oauthError(c, "invalid_request", "grant_type is missing")
-		return
-	default:
-		oauthError(c, "unsupported_grant_type", "only the device code grant is supported")
-		return
-	}
+// token answers the device code grant of POST /oauth/token.
+func (h *DeviceHandler) token(c *gin.Context) {
 	if c.PostForm("client_id") != deviceClientID {
 		oauthError(c, "invalid_client", "unknown client")
 		return

@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -129,6 +130,40 @@ func TestLoadProviderErrors(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := loadWith(t, tc.content, nil)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("load() = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestLoadWorkloadIdentity(t *testing.T) {
+	cfg, err := loadWith(t, "workload_identity:\n  providers:\n    - name: github\n      issuer: https://token.actions.githubusercontent.com\n    - name: acme-ci\n      issuer: https://ci.acme.example\n      jwks_url: https://ci.acme.example/keys\n", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []WorkloadIdentityProvider{
+		{Name: "github", Issuer: "https://token.actions.githubusercontent.com"},
+		{Name: "acme-ci", Issuer: "https://ci.acme.example", JWKSURL: "https://ci.acme.example/keys"},
+	}
+	if !slices.Equal(cfg.WorkloadIdentity.Providers, want) {
+		t.Errorf("providers = %+v", cfg.WorkloadIdentity.Providers)
+	}
+}
+
+func TestLoadWorkloadIdentityErrors(t *testing.T) {
+	const ok = "      issuer: https://ci.acme.example\n"
+	for _, tc := range []struct{ name, providers, want string }{
+		{"no name", "    - issuer: https://ci.acme.example\n", "workload_identity.providers[0].name is required"},
+		{"name not a slug", "    - name: Acme CI\n" + ok, "workload_identity.providers[0].name must be"},
+		{"no issuer", "    - name: acme\n", "workload_identity.providers[0].issuer is required"},
+		{"http issuer", "    - name: acme\n      issuer: http://ci.acme.example\n", "workload_identity.providers[0].issuer must be an https url"},
+		{"http jwks", "    - name: acme\n" + ok + "      jwks_url: http://ci.acme.example/keys\n", "workload_identity.providers[0].jwks_url must be an https url"},
+		{"duplicate", "    - name: acme\n" + ok + "    - name: acme\n" + ok, "workload_identity.providers must be unique by name"},
+		{"unknown key", "    - name: acme\n" + ok + "      jwks_uri: https://ci.acme.example/keys\n", "workload_identity.providers[0].jwks_uri"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := loadWith(t, "workload_identity:\n  providers:\n"+tc.providers, nil)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("load() = %v, want %q", err, tc.want)
 			}

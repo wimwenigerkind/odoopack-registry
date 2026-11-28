@@ -182,12 +182,17 @@ func (h *ServiceAccountHandler) DeleteToken(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-// account returns the id of the path once it names a service account.
 func (h *ServiceAccountHandler) account(c *gin.Context) (uuid.UUID, error) {
+	return pathServiceAccount(c, h.accounts)
+}
+
+// pathServiceAccount returns the id of the path once it names a service
+// account.
+func pathServiceAccount(c *gin.Context, accounts *repository.ServiceAccountRepository) (uuid.UUID, error) {
 	id, err := pathID(c, "id")
 	if err != nil {
 		return uuid.Nil, err
 	}
-	_, err = h.accounts.GetByID(id)
+	_, err = accounts.GetByID(id)
 	return id, lookup(err, "service account not found")
 }

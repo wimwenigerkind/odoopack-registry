@@ -63,6 +63,7 @@ Non-secret settings live under `config` and are rendered into a `config.yaml` th
 | `config.session.store` | `redis` | `redis`, or `memory` together with `dev_mode: true` |
 | `config.worker.count` | `2` | Builds one worker pod runs at once; sizes the worker's `/tmp`, see [Temp space](#temp-space) |
 | `config.auth.cookie_secure` | unset | Secure session cookies; unset, true when `base_url` is https |
+| `config.workload_identity.providers` | unset | CI token issuers for workload identity, see [Workload identity](#workload-identity) |
 | `extraConfig` | `{}` | Deep-merged over `config`, use for auth providers |
 | `secrets` | `{}` | Secret env vars rendered into a Secret |
 | `existingSecret` | `""` | Use a pre-existing Secret instead of `secrets` |
@@ -213,6 +214,46 @@ extraConfig:
 secrets:
   AUTH_GITHUB_CLIENT_SECRET: "..."
 ```
+
+### Workload identity
+
+A CI job can exchange the OIDC token its CI issues for a service account token that is valid for 15 minutes and may read addons (`addons:read`), so the job needs no stored secret. Each issuer is a provider under `config.workload_identity.providers`; without providers the exchange is off.
+
+```yaml
+config:
+  workload_identity:
+    providers:
+      - name: github
+        issuer: https://token.actions.githubusercontent.com
+      - name: acme-ci
+        issuer: https://ci.acme.example
+        jwks_url: https://ci.acme.example/.well-known/jwks
+```
+
+| Key | Description |
+| --- | --- |
+| `name` | Short name the CI job and the bindings use: lower case letters, digits and dashes, at most 32, unique |
+| `issuer` | https URL, must equal the token's `iss` |
+| `jwks_url` | Optional https URL of the signing keys; without it they come from the issuer's OIDC discovery |
+
+The registry connects to an issuer on the first exchange, not at startup, and tries again on the next exchange when it could not reach it. The web pods need egress to the issuers on port 443.
+
+The token must be signed with RS, PS or ES keys, carry `exp` and `sub`, and name the registry's `base_url` as its audience. On GitHub Actions request it with that audience (`core.getIDToken('https://packages.example.com')`).
+
+An admin binds a provider and a subject to a service account on its Workload identity tab. The subject is either exact or a prefix that ends in `:` or `/` followed by `*`: `repo:acme/addons:ref:refs/heads/main` allows the main branch of `acme/addons` on GitHub, `repo:acme/addons:*` every ref and event of that repository. The token's `sub` decides; a refused exchange is logged by the web pods with the token's `iss`, `sub` and `aud` when only the binding was missing.
+
+The job then posts to `/oauth/token` (RFC 8693):
+
+```sh
+curl -s https://packages.example.com/oauth/token \
+  -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+  -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
+  -d subject_token="$CI_OIDC_TOKEN" \
+  -d workload_identity_provider=github \
+  -d service_account=acme-ci
+```
+
+and uses `access_token` as a bearer token on `/registry/v1`. Every refusal answers the same `400 invalid_request`.
 
 ### Network policies
 

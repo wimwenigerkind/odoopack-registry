@@ -18,6 +18,7 @@ import (
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
 	"github.com/wimwenigerkind/odoopack-registry/internal/storage"
 	"github.com/wimwenigerkind/odoopack-registry/internal/testdb"
+	"github.com/wimwenigerkind/odoopack-registry/internal/workload"
 	"gorm.io/gorm"
 )
 
@@ -36,6 +37,12 @@ type env struct {
 
 func newEnv(t *testing.T, mode config.Mode) *env {
 	t.Helper()
+	return newEnvWith(t, mode, nil)
+}
+
+// newEnvWith turns workload identity on with verifier.
+func newEnvWith(t *testing.T, mode config.Mode, verifier *workload.Verifier) *env {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 	db := testdb.Open(t, database.Open)
 	if err := database.Migrate(t.Context(), db, nil); err != nil {
@@ -50,22 +57,27 @@ func newEnv(t *testing.T, mode config.Mode) *env {
 	t.Cleanup(states.Stop)
 	e := &env{t: t, db: db, sessions: sessions, states: states}
 	engine, err := New(Deps{
-		DB:       db,
-		Storage:  store,
-		Auth:     auth.NewRegistry(nil),
-		States:   states,
-		Sessions: sessions,
-		Limits:   config.Limits{SyncInterval: time.Minute},
-		Mode:     mode,
-		BaseURL:  testBaseURL,
-		Log:      slog.New(slog.DiscardHandler),
-		Now:      func() time.Time { return time.Now().Add(time.Duration(e.offset.Load())) },
+		DB:               db,
+		Storage:          store,
+		Auth:             auth.NewRegistry(nil),
+		States:           states,
+		Sessions:         sessions,
+		Limits:           config.Limits{SyncInterval: time.Minute},
+		Mode:             mode,
+		BaseURL:          testBaseURL,
+		Log:              slog.New(slog.DiscardHandler),
+		Now:              e.now,
+		WorkloadIdentity: verifier,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	e.engine = engine
 	return e
+}
+
+func (e *env) now() time.Time {
+	return time.Now().Add(time.Duration(e.offset.Load()))
 }
 
 func (e *env) advance(d time.Duration) {

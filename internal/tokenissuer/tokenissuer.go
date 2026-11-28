@@ -30,14 +30,20 @@ type Store interface {
 type Owner struct {
 	userID           *uuid.UUID
 	serviceAccountID *uuid.UUID
+	prefix           string
 }
 
 func User(id uuid.UUID) Owner {
-	return Owner{userID: &id}
+	return Owner{userID: &id, prefix: apitoken.PersonalPrefix}
 }
 
 func ServiceAccount(id uuid.UUID) Owner {
-	return Owner{serviceAccountID: &id}
+	return Owner{serviceAccountID: &id, prefix: apitoken.ServiceAccountPrefix}
+}
+
+// Workload is a service account acting through a CI job's workload identity.
+func Workload(serviceAccountID uuid.UUID) Owner {
+	return Owner{serviceAccountID: &serviceAccountID, prefix: apitoken.WorkloadPrefix}
 }
 
 // Request takes a lifetime of zero as apitoken.DefaultLifetimeDays. A token
@@ -80,17 +86,13 @@ func New(store Store, now func() time.Time) *Issuer {
 
 // Issue returns the plain token, the only time it is available.
 func (i *Issuer) Issue(req Request) (string, models.APIToken, error) {
-	prefix := apitoken.PersonalPrefix
-	switch {
-	case req.Owner.serviceAccountID != nil:
-		prefix = apitoken.ServiceAccountPrefix
-	case req.Owner.userID == nil:
+	if req.Owner.prefix == "" {
 		return "", models.APIToken{}, ErrNoOwner
 	}
 	if err := req.check(); err != nil {
 		return "", models.APIToken{}, err
 	}
-	plain, err := apitoken.Generate(prefix)
+	plain, err := apitoken.Generate(req.Owner.prefix)
 	if err != nil {
 		return "", models.APIToken{}, err
 	}

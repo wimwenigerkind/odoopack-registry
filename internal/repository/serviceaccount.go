@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/wimwenigerkind/odoopack-registry/internal/apitoken"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
 	"gorm.io/gorm"
 )
@@ -19,6 +20,18 @@ func NewServiceAccountRepository(db *gorm.DB) *ServiceAccountRepository {
 
 func (r *ServiceAccountRepository) Create(account *models.ServiceAccount) error {
 	return r.db.Create(account).Error
+}
+
+func (r *ServiceAccountRepository) GetByName(name string) (*models.ServiceAccount, error) {
+	var account models.ServiceAccount
+	err := r.db.First(&account, "name = ?", name).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &account, nil
 }
 
 func (r *ServiceAccountRepository) GetByID(id uuid.UUID) (*models.ServiceAccount, error) {
@@ -78,7 +91,7 @@ func (r *ServiceAccountRepository) GetSummary(id uuid.UUID) (*ServiceAccountSumm
 func (r *ServiceAccountRepository) summaries(scope *gorm.DB) ([]ServiceAccountSummary, error) {
 	summaries := []ServiceAccountSummary{}
 	err := scope.Table("service_accounts").
-		Select("service_accounts.*, COUNT(t.id) AS token_count, MAX(t.last_used_at) AS last_used_at").
+		Select("service_accounts.*, COUNT(t.id) FILTER (WHERE NOT starts_with(t.prefix, ?)) AS token_count, MAX(t.last_used_at) AS last_used_at", apitoken.WorkloadPrefix).
 		Joins("LEFT JOIN api_tokens t ON t.service_account_id = service_accounts.id").
 		Group("service_accounts.id").
 		Order("service_accounts.name").
@@ -113,14 +126,17 @@ func (r *ServiceAccountRepository) summaries(scope *gorm.DB) ([]ServiceAccountSu
 	return summaries, err
 }
 
-// Delete takes the account's tokens and group places with it, so that none
-// outlives it.
+// Delete takes the account's tokens, group places and workload identity
+// bindings with it, so that none outlives it.
 func (r *ServiceAccountRepository) Delete(id uuid.UUID) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("service_account_id = ?", id).Delete(&models.APIToken{}).Error; err != nil {
 			return err
 		}
 		if err := tx.Where("service_account_id = ?", id).Delete(&models.GroupServiceAccount{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("service_account_id = ?", id).Delete(&models.WorkloadIdentityBinding{}).Error; err != nil {
 			return err
 		}
 		res := tx.Delete(&models.ServiceAccount{}, "id = ?", id)

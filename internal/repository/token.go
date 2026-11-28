@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/wimwenigerkind/odoopack-registry/internal/apitoken"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
 	"gorm.io/gorm"
 )
@@ -39,10 +40,18 @@ func (r *APITokenRepository) GetByHash(hash string) (*models.APIToken, error) {
 	return &token, nil
 }
 
+// ListByServiceAccount leaves out the workload identity tokens: nobody manages
+// them by hand, and a busy CI would bury the others.
 func (r *APITokenRepository) ListByServiceAccount(serviceAccountID uuid.UUID) ([]models.APIToken, error) {
 	var tokens []models.APIToken
-	err := r.db.Where("service_account_id = ?", serviceAccountID).Order("created_at DESC").Find(&tokens).Error
+	err := r.db.Where("service_account_id = ? AND NOT starts_with(prefix, ?)", serviceAccountID, apitoken.WorkloadPrefix).Order("created_at DESC").Find(&tokens).Error
 	return tokens, err
+}
+
+// DeleteExpiredWorkload drops the workload identity tokens that expired
+// before cutoff; a CI job gets a new one for every run.
+func (r *APITokenRepository) DeleteExpiredWorkload(cutoff time.Time) error {
+	return r.db.Where("starts_with(prefix, ?) AND expires_at < ?", apitoken.WorkloadPrefix, cutoff).Delete(&models.APIToken{}).Error
 }
 
 func (r *APITokenRepository) DeleteOfUser(id, userID uuid.UUID) error {

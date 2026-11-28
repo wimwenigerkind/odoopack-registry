@@ -18,6 +18,7 @@ import (
 	"github.com/wimwenigerkind/odoopack-registry/internal/database"
 	"github.com/wimwenigerkind/odoopack-registry/internal/logger"
 	"github.com/wimwenigerkind/odoopack-registry/internal/router"
+	"github.com/wimwenigerkind/odoopack-registry/internal/workload"
 )
 
 // The write timeout runs from the end of the request headers to the end of the
@@ -96,18 +97,19 @@ func run() error {
 	}
 	gin.SetMode(ginMode())
 	r, err := router.New(router.Deps{
-		DB:           db,
-		Cipher:       cipher,
-		Storage:      store,
-		Auth:         authRegistry,
-		States:       stateStore,
-		Sessions:     sessionStore,
-		Limits:       cfg.Limits,
-		Mode:         cfg.Instance.Mode,
-		BaseURL:      cfg.BaseURL,
-		Origins:      cfg.CORS.AllowedOrigins,
-		CookieSecure: cookieSecure,
-		Log:          slog.Default(),
+		DB:               db,
+		Cipher:           cipher,
+		Storage:          store,
+		Auth:             authRegistry,
+		States:           stateStore,
+		Sessions:         sessionStore,
+		Limits:           cfg.Limits,
+		Mode:             cfg.Instance.Mode,
+		BaseURL:          cfg.BaseURL,
+		Origins:          cfg.CORS.AllowedOrigins,
+		CookieSecure:     cookieSecure,
+		WorkloadIdentity: workload.NewVerifier(cfg.WorkloadIdentity.Providers, cfg.BaseURL, nil),
+		Log:              slog.Default(),
 	})
 	if err != nil {
 		return fmt.Errorf("router: %w", err)

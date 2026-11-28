@@ -37,7 +37,7 @@ func TestWebhookErrors(t *testing.T) {
 	}
 	r := gin.New()
 	r.Use(problem.Handler(slog.New(slog.DiscardHandler)))
-	r.POST("/webhooks/forgejo", middleware.RequireToken(tokens, "https://registry.example.com", apitoken.ScopeAddonsSync), NewWebhookHandler(nil, nil).Forgejo)
+	r.POST("/webhooks/forgejo", middleware.RequireToken(tokens, "https://registry.example.com", apitoken.ScopeAddonsSync, time.Now), NewWebhookHandler(nil, nil).Forgejo)
 
 	for _, tc := range []struct {
 		name, token, body string

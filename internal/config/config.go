@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -28,12 +29,13 @@ type Config struct {
 	// as the memory session store.
 	DevMode bool `mapstructure:"dev_mode"`
 	// AutoMigrate is nil when unset; see MigrateOnStart.
-	AutoMigrate  *bool        `mapstructure:"auto_migrate"`
-	Worker       Worker       `mapstructure:"worker"`
-	Log          Log          `mapstructure:"log"`
-	Integrations Integrations `mapstructure:"integrations"`
-	Auth         Auth         `mapstructure:"auth"`
-	Limits       Limits       `mapstructure:"-"`
+	AutoMigrate      *bool            `mapstructure:"auto_migrate"`
+	Worker           Worker           `mapstructure:"worker"`
+	Log              Log              `mapstructure:"log"`
+	Integrations     Integrations     `mapstructure:"integrations"`
+	Auth             Auth             `mapstructure:"auth"`
+	WorkloadIdentity WorkloadIdentity `mapstructure:"workload_identity"`
+	Limits           Limits           `mapstructure:"-"`
 }
 
 type Instance struct {
@@ -125,6 +127,19 @@ type Provider struct {
 	AdminGroup          string              `mapstructure:"admin_group"`
 	GroupTeamMapRemoval bool                `mapstructure:"group_team_map_removal"`
 	GroupTeamMap        map[string][]string `mapstructure:"group_team_map"`
+}
+
+// WorkloadIdentity is off without providers.
+type WorkloadIdentity struct {
+	Providers []WorkloadIdentityProvider `mapstructure:"providers" validate:"unique=Name,dive"`
+}
+
+// WorkloadIdentityProvider is an issuer of CI tokens such as GitHub Actions.
+// Without JWKSURL the keys come from the issuer's OIDC discovery.
+type WorkloadIdentityProvider struct {
+	Name    string `mapstructure:"name" validate:"required,slug"`
+	Issuer  string `mapstructure:"issuer" validate:"required,https_url"`
+	JWKSURL string `mapstructure:"jwks_url" validate:"omitempty,https_url"`
 }
 
 // file is config.yaml as decoded and the schema unknownKeys checks against.
@@ -259,8 +274,20 @@ func bindProviderEnv(v *viper.Viper) error {
 func unknownKeys(v *viper.Viper) error {
 	var unknown []string
 	for _, key := range v.AllKeys() {
-		if !known(reflect.TypeFor[file](), strings.Split(key, ".")) {
+		path := strings.Split(key, ".")
+		if !known(reflect.TypeFor[file](), path) {
 			unknown = append(unknown, key)
+			continue
+		}
+		// A list of maps is one key to viper; its items' keys are checked here.
+		items, _ := v.Get(key).([]any)
+		for i, item := range items {
+			fields, _ := item.(map[string]any)
+			for field := range fields {
+				if !known(reflect.TypeFor[file](), append(slices.Clone(path), field)) {
+					unknown = append(unknown, fmt.Sprintf("%s[%d].%s", key, i, field))
+				}
+			}
 		}
 	}
 	if len(unknown) == 0 {
@@ -280,6 +307,8 @@ func known(t reflect.Type, path []string) bool {
 	switch t.Kind() {
 	case reflect.Map:
 		return known(t.Elem(), path[1:])
+	case reflect.Slice:
+		return known(t.Elem(), path)
 	case reflect.Struct:
 		for i := range t.NumField() {
 			f := t.Field(i)
@@ -298,8 +327,15 @@ func known(t reflect.Type, path []string) bool {
 	return false
 }
 
+var slugPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$`)
+
 var validate = func() *validator.Validate {
 	v := validator.New(validator.WithRequiredStructEnabled())
+	if err := v.RegisterValidation("slug", func(fl validator.FieldLevel) bool {
+		return slugPattern.MatchString(fl.Field().String())
+	}); err != nil {
+		panic(err)
+	}
 	v.RegisterTagNameFunc(func(f reflect.StructField) string {
 		return f.Tag.Get("mapstructure")
 	})
@@ -332,6 +368,12 @@ func validationErrors(err error, prefix string) []error {
 			rule = "must be greater than " + f.Param()
 		case "http_url":
 			rule = "must be an http or https url"
+		case "https_url":
+			rule = "must be an https url"
+		case "slug":
+			rule = "must be at most 32 lower case letters, digits and dashes"
+		case "unique":
+			rule = "must be unique by " + strings.ToLower(f.Param())
 		default:
 			rule = "fails " + f.Tag()
 		}

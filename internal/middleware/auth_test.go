@@ -122,7 +122,7 @@ func TestRegistryAuth(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			r := gin.New()
-			r.GET("/registry/v1/addons/*name", RegistryAuth(tc.tokens, tc.mode, realm), whoami)
+			r.GET("/registry/v1/addons/*name", RegistryAuth(tc.tokens, tc.mode, realm, time.Now), whoami)
 			req := httptest.NewRequest(http.MethodGet, "/registry/v1/addons/acme/x", nil)
 			if tc.header != "" {
 				req.Header.Set("Authorization", tc.header)
@@ -152,7 +152,7 @@ func TestRegistryAuthPrincipal(t *testing.T) {
 	}}
 	var got Principal
 	r := gin.New()
-	r.GET("/registry/v1/addons/*name", RegistryAuth(store, "private", "https://registry.example.com"), func(c *gin.Context) {
+	r.GET("/registry/v1/addons/*name", RegistryAuth(store, "private", "https://registry.example.com", time.Now), func(c *gin.Context) {
 		got, _ = CurrentPrincipal(c)
 	})
 	req := httptest.NewRequest(http.MethodGet, "/registry/v1/addons/acme/x", nil)
@@ -186,19 +186,21 @@ func TestPrincipalAllows(t *testing.T) {
 }
 
 func TestBearerTokenOfServiceAccount(t *testing.T) {
-	accountID, tokenID := uuid.New(), uuid.New()
-	store := &fakeTokens{byHash: map[string]models.APIToken{
-		apitoken.Hash("odp_sat_ci"): {Base: models.Base{ID: tokenID}, ServiceAccountID: &accountID, Scopes: []string{apitoken.ScopeAddonsRead}},
-	}}
-	c, _ := gin.CreateTestContext(httptest.NewRecorder())
-	c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
+	for _, prefix := range []string{apitoken.ServiceAccountPrefix, apitoken.WorkloadPrefix} {
+		accountID, tokenID := uuid.New(), uuid.New()
+		store := &fakeTokens{byHash: map[string]models.APIToken{
+			apitoken.Hash(prefix + "ci"): {Base: models.Base{ID: tokenID}, ServiceAccountID: &accountID, Scopes: []string{apitoken.ScopeAddonsRead}},
+		}}
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
 
-	got, err := bearerToken("Bearer odp_sat_ci", store, time.Now())
-	if err != nil || got.Kind != PrincipalServiceAccount || got.ID != accountID || got.TokenID != tokenID {
-		t.Fatalf("principal = %+v, %v", got, err)
-	}
-	setPrincipal(c, got)
-	if _, ok := CurrentUserID(c); ok {
-		t.Error("a service account passes as a user")
+		got, err := bearerToken("Bearer "+prefix+"ci", store, time.Now())
+		if err != nil || got.Kind != PrincipalServiceAccount || got.ID != accountID || got.TokenID != tokenID {
+			t.Fatalf("%s: principal = %+v, %v", prefix, got, err)
+		}
+		setPrincipal(c, got)
+		if _, ok := CurrentUserID(c); ok {
+			t.Errorf("%s: a service account passes as a user", prefix)
+		}
 	}
 }

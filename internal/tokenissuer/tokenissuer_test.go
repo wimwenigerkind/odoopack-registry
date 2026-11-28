@@ -140,3 +140,17 @@ func TestDaysDoesNotOverflow(t *testing.T) {
 		t.Errorf("Days(2) = %v", got)
 	}
 }
+
+func TestIssueForWorkload(t *testing.T) {
+	accountID := uuid.New()
+	plain, tok, err := New(&memoryStore{}, fixedNow).Issue(Request{Owner: Workload(accountID), Name: "ci", Scopes: []string{"addons:read"}, Lifetime: 15 * time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(plain, apitoken.WorkloadPrefix) || !strings.HasPrefix(tok.Prefix, apitoken.WorkloadPrefix) {
+		t.Errorf("token %q, prefix %q lack the workload prefix", plain, tok.Prefix)
+	}
+	if tok.ServiceAccountID == nil || *tok.ServiceAccountID != accountID || tok.UserID != nil {
+		t.Errorf("owner = %v, %v, want service account %s", tok.UserID, tok.ServiceAccountID, accountID)
+	}
+}

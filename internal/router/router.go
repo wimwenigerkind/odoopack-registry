@@ -18,6 +18,7 @@ import (
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
 	"github.com/wimwenigerkind/odoopack-registry/internal/storage"
 	"github.com/wimwenigerkind/odoopack-registry/internal/worker"
+	"github.com/wimwenigerkind/odoopack-registry/internal/workload"
 	"gorm.io/gorm"
 )
 
@@ -35,7 +36,9 @@ type Deps struct {
 	BaseURL      string
 	Origins      []string
 	CookieSecure bool
-	Log          *slog.Logger
+	// WorkloadIdentity is nil when no provider is configured.
+	WorkloadIdentity *workload.Verifier
+	Log              *slog.Logger
 	// Now is time.Now when nil; tests move it to expire device codes.
 	Now func() time.Time
 }
@@ -56,6 +59,7 @@ func New(d Deps) (*gin.Engine, error) {
 	syncTriggerRepo := repository.NewSyncTriggerRepository(d.DB)
 	integrationRepo := repository.NewIntegrationRepository(d.DB, d.Cipher)
 	deviceRepo := repository.NewDeviceAuthorizationRepository(d.DB)
+	bindingRepo := repository.NewWorkloadIdentityBindingRepository(d.DB)
 	queue := worker.NewQueue(d.DB)
 
 	addons := handler.NewAddonHandler(addonRepo, repoRepo, versionRepo, groupRepo, userRepo, integrationRepo, d.Storage, d.Mode)
@@ -71,6 +75,7 @@ func New(d Deps) (*gin.Engine, error) {
 	integrations := handler.NewIntegrationHandler(d.Auth, d.States, integrationRepo, d.CookieSecure)
 	webhooks := handler.NewWebhookHandler(addonRepo, queue)
 	devices := handler.NewDeviceHandler(deviceRepo, tokenRepo, d.BaseURL, now)
+	workloads := handler.NewWorkloadIdentityHandler(serviceAccountRepo, bindingRepo, tokenRepo, d.WorkloadIdentity, now)
 
 	problem.UseJSONFieldNames()
 	r := gin.New()
@@ -94,8 +99,8 @@ func New(d Deps) (*gin.Engine, error) {
 	requireAuth := middleware.RequireAuth(d.Sessions)
 	requireAdmin := middleware.RequireAdmin(d.Sessions, userRepo)
 	optionalAuth := middleware.OptionalAuth(d.Sessions)
-	registryAuth := middleware.RegistryAuth(tokenRepo, d.Mode, d.BaseURL)
-	webhookAuth := middleware.RequireToken(tokenRepo, d.BaseURL, apitoken.ScopeAddonsSync)
+	registryAuth := middleware.RegistryAuth(tokenRepo, d.Mode, d.BaseURL, now)
+	webhookAuth := middleware.RequireToken(tokenRepo, d.BaseURL, apitoken.ScopeAddonsSync, now)
 	sameOrigin := middleware.SameOrigin(append([]string{d.BaseURL}, d.Origins...))
 
 	api := r.Group("/api/v1", sameOrigin, problem.Handler(d.Log))
@@ -153,6 +158,10 @@ func New(d Deps) (*gin.Engine, error) {
 		api.POST("/service-accounts/:id/tokens", requireAdmin, serviceAccounts.CreateToken)
 		api.GET("/service-accounts/:id/tokens", requireAdmin, serviceAccounts.ListTokens)
 		api.DELETE("/service-accounts/:id/tokens/:token_id", requireAdmin, serviceAccounts.DeleteToken)
+		api.GET("/service-accounts/:id/workload-identity-bindings", requireAdmin, workloads.ListBindings)
+		api.POST("/service-accounts/:id/workload-identity-bindings", requireAdmin, workloads.CreateBinding)
+		api.DELETE("/service-accounts/:id/workload-identity-bindings/:binding_id", requireAdmin, workloads.DeleteBinding)
+		api.GET("/workload-identity/providers", requireAdmin, workloads.ListProviders)
 	}
 
 	reg := r.Group("/registry/v1", problem.Handler(d.Log))
@@ -161,12 +170,12 @@ func New(d Deps) (*gin.Engine, error) {
 		reg.GET("/zipball/:addon_id/:reference", registryAuth, registry.Zipball)
 	}
 
-	// The CLI has no session and sends no Origin; it proves itself with the
-	// device code alone.
+	// The CLI and CI jobs have no session and send no Origin; they prove
+	// themselves with the device code or the CI token alone.
 	oauth := r.Group("/oauth", problem.Handler(d.Log))
 	{
 		oauth.POST("/device/code", devices.Code)
-		oauth.POST("/token", devices.Token)
+		oauth.POST("/token", handler.OAuthToken(devices, workloads))
 	}
 
 	r.GET("/auth/providers", authH.ListProviders)

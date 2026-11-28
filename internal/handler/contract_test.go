@@ -208,7 +208,7 @@ func TestRegistryAuthContract(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			r := gin.New()
-			auth := middleware.RegistryAuth(tc.tokens, tc.mode, contractBaseURL)
+			auth := middleware.RegistryAuth(tc.tokens, tc.mode, contractBaseURL, time.Now)
 			r.GET("/registry/v1/addons/*name", auth, never)
 			r.GET("/registry/v1/zipball/:addon_id/:reference", auth, never)
 			req := httptest.NewRequest(http.MethodGet, contractBaseURL+tc.path, nil)

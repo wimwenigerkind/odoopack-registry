@@ -13,6 +13,9 @@ import (
 const (
 	PersonalPrefix       = "odp_pat_"
 	ServiceAccountPrefix = "odp_sat_"
+	// WorkloadPrefix marks the short-lived service account tokens that a CI
+	// job gets by workload identity.
+	WorkloadPrefix = "odp_wlt_"
 )
 
 const (
