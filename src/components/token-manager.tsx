@@ -41,15 +41,18 @@ import { formatDate, formatDateTime } from "@/lib/utils"
 
 const helper = createColumnHelper<Features, ApiToken>()
 
-// TokenManager creates, lists and revokes the tokens of one owner.
+// TokenManager creates, lists and revokes the tokens of one owner: the
+// signed in user or a service account.
 export function TokenManager({
   query,
   createToken,
   deleteToken,
+  namePlaceholder,
 }: {
   query: UseQueryResult<ApiToken[]>
   createToken: UseMutationResult<CreatedApiToken, Error, CreateTokenRequest>
   deleteToken: UseMutationResult<void, Error, string>
+  namePlaceholder: string
 }) {
   const { data: tokens, isLoading, error, refetch } = query
   const [name, setName] = useState("")
@@ -168,7 +171,7 @@ export function TokenManager({
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="my laptop"
+              placeholder={namePlaceholder}
             />
           </Field>
           <Field className="w-auto">

@@ -99,7 +99,7 @@ export function GroupAddonsTab() {
                 </Button>
               }
               title={`Revoke access to ${a.addon_name}?`}
-              description="Members of this group lose what this grant allowed."
+              description="Members and service accounts of this group lose what this grant allowed."
               confirmLabel="Revoke"
               destructive
               onConfirm={() => revokeAddon.mutate(a.addon_id)}
@@ -122,7 +122,7 @@ export function GroupAddonsTab() {
   return (
     <Section
       title="Addon access"
-      description="What the members of this group may read and sync."
+      description="What the members and service accounts of this group may read and sync."
     >
       <form onSubmit={handleGrantAddon} className="flex gap-2">
         <Input

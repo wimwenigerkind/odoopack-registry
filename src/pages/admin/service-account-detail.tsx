@@ -1,0 +1,39 @@
+import { KeyRound, UsersRound } from "lucide-react"
+import { Outlet, useParams } from "react-router"
+import { PageHeader } from "@/components/page-header"
+import { PageSpinner } from "@/components/ui"
+import { TabNav } from "@/components/tab-nav"
+import { QueryError } from "@/components/query-error"
+import { useServiceAccount, useServiceAccountTokens } from "@/hooks/admin/use-service-accounts"
+
+export default function AdminServiceAccountDetailPage() {
+  const { id = "" } = useParams()
+  const { data: account, isLoading, error, refetch } = useServiceAccount(id)
+  const { data: tokens } = useServiceAccountTokens(id)
+
+  if (isLoading) return <PageSpinner />
+  if (!account) return <QueryError error={error} what="service account" onRetry={refetch} />
+
+  const base = `/admin/service-accounts/${account.id}`
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title={account.name}
+        breadcrumbs={[
+          { label: "Administration" },
+          { label: "Service accounts", to: "/admin/service-accounts" },
+          { label: account.name },
+        ]}
+      />
+      <TabNav
+        label="Service account"
+        className="-mt-2 border-b border-border"
+        tabs={[
+          { label: "Tokens", to: base, count: tokens?.length, icon: KeyRound },
+          { label: "Groups", to: `${base}/groups`, count: account.groups.length, icon: UsersRound },
+        ]}
+      />
+      <Outlet context={account} />
+    </div>
+  )
+}

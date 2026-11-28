@@ -83,7 +83,7 @@ export default function AdminGroupsPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Groups"
-        description="A group grants its members access to addons."
+        description="A group grants its members and service accounts access to addons."
         breadcrumbs={[{ label: "Administration" }, { label: "Groups" }]}
       />
       <form onSubmit={handleCreate} className="flex gap-2">

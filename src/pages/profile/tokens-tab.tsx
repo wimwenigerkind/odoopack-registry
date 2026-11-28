@@ -21,6 +21,7 @@ export function ProfileTokensTab() {
         query={query}
         createToken={createToken}
         deleteToken={deleteToken}
+        namePlaceholder="my laptop"
       />
     </Section>
   )

@@ -1,4 +1,5 @@
 import {
+  Bot,
   Package,
   Plus,
   User,
@@ -76,6 +77,12 @@ export function AppSidebar() {
           to: "/admin/groups",
           icon: UsersRound,
           match: startsWith("/admin/groups"),
+        },
+        {
+          title: "Service accounts",
+          to: "/admin/service-accounts",
+          icon: Bot,
+          match: startsWith("/admin/service-accounts"),
         },
       ],
     })

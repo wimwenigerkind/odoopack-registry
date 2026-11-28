@@ -29,6 +29,24 @@ export interface GroupMembership {
 
 export type AddonRole = "read" | "write"
 
+export interface ServiceAccount {
+  id: string
+  created_at: string
+  updated_at: string
+  name: string
+}
+
+export interface ServiceAccountSummary extends ServiceAccount {
+  groups: Group[]
+  token_count: number
+  last_used_at?: string | null
+}
+
+// A service account as the page of a group lists it.
+export interface GroupServiceAccount extends ServiceAccount {
+  added_at: string
+}
+
 export interface GroupAddonAccess {
   group_id: string
   addon_id: string
@@ -50,7 +68,9 @@ export interface ApiToken {
   id: string
   created_at: string
   updated_at: string
-  user_id: string
+  // A token belongs to either a user or a service account.
+  user_id?: string
+  service_account_id?: string
   name: string
   prefix: string
   last_four: string

@@ -15,6 +15,12 @@ export const queryKeys = {
   group: (id: string) => ["admin", "groups", id] as const,
   groupMembers: (id: string) => ["admin", "groups", id, "members"] as const,
   groupAddons: (id: string) => ["admin", "groups", id, "addons"] as const,
+  allServiceAccounts: () => ["admin", "service-accounts"] as const,
+  serviceAccount: (id: string) => ["admin", "service-accounts", id] as const,
+  groupServiceAccounts: (groupID: string) =>
+    ["admin", "groups", groupID, "service-accounts"] as const,
+  serviceAccountTokens: (id: string) =>
+    ["admin", "service-accounts", id, "tokens"] as const,
 
   tokens: () => ["me", "tokens"] as const,
   integrations: () => ["me", "integrations"] as const,

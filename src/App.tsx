@@ -14,11 +14,16 @@ import { ProfileAccountsTab } from "@/pages/profile/accounts-tab.tsx";
 import { ProfileIntegrationsTab } from "@/pages/profile/integrations-tab.tsx";
 import { ProfileReposTab } from "@/pages/profile/repos-tab.tsx";
 import { ProfileTokensTab } from "@/pages/profile/tokens-tab.tsx";
+import AdminServiceAccountsPage from "@/pages/admin/service-accounts.tsx";
+import AdminServiceAccountDetailPage from "@/pages/admin/service-account-detail.tsx";
+import { ServiceAccountGroupsTab } from "@/pages/admin/service-account-detail/groups-tab.tsx";
+import { ServiceAccountTokensTab } from "@/pages/admin/service-account-detail/tokens-tab.tsx";
 import AdminUsersPage from "@/pages/admin/users.tsx";
 import AdminGroupsPage from "@/pages/admin/groups.tsx";
 import AdminGroupDetailPage from "@/pages/admin/group-detail.tsx";
 import { GroupAddonsTab } from "@/pages/admin/group-detail/addons-tab.tsx";
 import { GroupMembersTab } from "@/pages/admin/group-detail/members-tab.tsx";
+import { GroupServiceAccountsTab } from "@/pages/admin/group-detail/service-accounts-tab.tsx";
 import { RequireAdmin } from "@/components/require-admin";
 
 const router = createBrowserRouter([
@@ -54,12 +59,22 @@ const router = createBrowserRouter([
         children: [
           { path: "/admin/users", element: <AdminUsersPage/> },
           { path: "/admin/groups", element: <AdminGroupsPage/> },
+          { path: "/admin/service-accounts", element: <AdminServiceAccountsPage/> },
+          {
+            path: "/admin/service-accounts/:id",
+            element: <AdminServiceAccountDetailPage/>,
+            children: [
+              { index: true, element: <ServiceAccountTokensTab/> },
+              { path: "groups", element: <ServiceAccountGroupsTab/> },
+            ],
+          },
           {
             path: "/admin/groups/:id",
             element: <AdminGroupDetailPage/>,
             children: [
               { index: true, element: <GroupMembersTab/> },
               { path: "addons", element: <GroupAddonsTab/> },
+              { path: "service-accounts", element: <GroupServiceAccountsTab/> },
             ],
           },
         ],
