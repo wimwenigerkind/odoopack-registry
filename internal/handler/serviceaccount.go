@@ -3,13 +3,14 @@ package handler
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
-	"github.com/wimwenigerkind/odoopack-registry/internal/apitoken"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
 	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
+	"github.com/wimwenigerkind/odoopack-registry/internal/tokenissuer"
 	"gorm.io/gorm"
 )
 
@@ -17,10 +18,11 @@ type ServiceAccountHandler struct {
 	accounts *repository.ServiceAccountRepository
 	groups   *repository.GroupRepository
 	tokens   *repository.APITokenRepository
+	issuer   *tokenissuer.Issuer
 }
 
 func NewServiceAccountHandler(accounts *repository.ServiceAccountRepository, groups *repository.GroupRepository, tokens *repository.APITokenRepository) *ServiceAccountHandler {
-	return &ServiceAccountHandler{accounts: accounts, groups: groups, tokens: tokens}
+	return &ServiceAccountHandler{accounts: accounts, groups: groups, tokens: tokens, issuer: tokenissuer.New(tokens, time.Now)}
 }
 
 type createServiceAccountRequest struct {
@@ -145,7 +147,7 @@ func (h *ServiceAccountHandler) CreateToken(c *gin.Context) {
 		c.Error(err)
 		return
 	}
-	issueToken(c, h.tokens, apitoken.ServiceAccountPrefix, func(tok *models.APIToken) { tok.ServiceAccountID = &id })
+	issueToken(c, h.issuer, tokenissuer.ServiceAccount(id))
 }
 
 func (h *ServiceAccountHandler) ListTokens(c *gin.Context) {

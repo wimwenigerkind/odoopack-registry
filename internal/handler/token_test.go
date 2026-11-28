@@ -2,42 +2,25 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/gin-gonic/gin/binding"
+	"github.com/google/uuid"
 	"github.com/wimwenigerkind/odoopack-registry/internal/apitoken"
+	"github.com/wimwenigerkind/odoopack-registry/internal/models"
+	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
+	"github.com/wimwenigerkind/odoopack-registry/internal/tokenissuer"
 )
 
 const plainToken = "odp_pat_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
-func TestNewAPIToken(t *testing.T) {
-	now := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
+type discardStore struct{}
 
-	tok := newAPIToken(createTokenRequest{Name: "ci", Scopes: []string{"addons:sync", "addons:read", "addons:sync"}, ExpiresInDays: 30}, plainToken, now)
-	if tok.UserID != nil || tok.ServiceAccountID != nil || tok.Name != "ci" {
-		t.Errorf("owner set or name not taken over: %+v", tok)
-	}
-	if tok.TokenHash != apitoken.Hash(plainToken) {
-		t.Errorf("TokenHash = %s, want the sha256 of the token", tok.TokenHash)
-	}
-	if !slices.Equal(tok.Scopes, []string{"addons:read", "addons:sync"}) {
-		t.Errorf("Scopes = %v, want them sorted and once each", tok.Scopes)
-	}
-	if tok.Prefix != "odp_pat_0123" || tok.LastFour != "cdef" {
-		t.Errorf("display parts = %q, %q", tok.Prefix, tok.LastFour)
-	}
-	if want := now.AddDate(0, 0, 30); tok.ExpiresAt == nil || !tok.ExpiresAt.Equal(want) {
-		t.Errorf("ExpiresAt = %v, want %v", tok.ExpiresAt, want)
-	}
-
-	tok = newAPIToken(createTokenRequest{Name: "ci"}, plainToken, now)
-	if want := now.AddDate(0, 0, apitoken.DefaultLifetimeDays); tok.ExpiresAt == nil || !tok.ExpiresAt.Equal(want) {
-		t.Errorf("token without expires_in_days expires at %v, want %v", tok.ExpiresAt, want)
-	}
-}
+func (discardStore) Create(*models.APIToken) error { return nil }
 
 func TestCreateTokenRequestValidation(t *testing.T) {
 	tests := []struct {
@@ -54,6 +37,7 @@ func TestCreateTokenRequestValidation(t *testing.T) {
 		{`{"name":"ci","scopes":["addons:write"]}`, false},
 		{`{"scopes":["addons:read"],"expires_in_days":30}`, false},
 	}
+	issuer := tokenissuer.New(discardStore{}, time.Now)
 	for _, tt := range tests {
 		var req createTokenRequest
 		if err := json.Unmarshal([]byte(tt.body), &req); err != nil {
@@ -61,7 +45,7 @@ func TestCreateTokenRequestValidation(t *testing.T) {
 		}
 		err := binding.Validator.ValidateStruct(&req)
 		if err == nil {
-			err = req.check()
+			_, _, err = issuer.Issue(tokenissuer.Request{Owner: tokenissuer.User(uuid.New()), Name: req.Name, Scopes: req.Scopes, Lifetime: tokenissuer.Days(req.ExpiresInDays)})
 		}
 		if (err == nil) != tt.ok {
 			t.Errorf("%s: err = %v, want ok = %v", tt.body, err, tt.ok)
@@ -70,7 +54,8 @@ func TestCreateTokenRequestValidation(t *testing.T) {
 }
 
 func TestTokenResponses(t *testing.T) {
-	tok := newAPIToken(createTokenRequest{Name: "ci"}, plainToken, time.Now())
+	prefix, lastFour := apitoken.DisplayParts(plainToken)
+	tok := models.APIToken{Name: "ci", TokenHash: apitoken.Hash(plainToken), Prefix: prefix, LastFour: lastFour}
 
 	created, err := json.Marshal(createTokenResponse{APIToken: tok, Token: plainToken})
 	if err != nil {
@@ -93,5 +78,20 @@ func TestTokenResponses(t *testing.T) {
 		if !strings.Contains(string(listed), field) {
 			t.Errorf("list entry lacks %s: %s", field, listed)
 		}
+	}
+}
+
+func TestInvalidTokenRequest(t *testing.T) {
+	err := invalidTokenRequest(&tokenissuer.InvalidError{Scopes: []int{1}, LifetimeTooLong: true})
+	var p *problem.Error
+	if !errors.As(err, &p) || p.Code != problem.ValidationFailed {
+		t.Fatalf("err = %v, want a %s problem", err, problem.ValidationFailed)
+	}
+	want := []problem.FieldError{
+		{Field: "scopes[1]", Code: problem.FieldNotAllowed, Message: "is not an allowed value"},
+		{Field: "expires_in_days", Code: problem.FieldTooLarge, Message: "must be at most 365"},
+	}
+	if !slices.Equal(p.Errors, want) {
+		t.Errorf("Errors = %+v, want %+v", p.Errors, want)
 	}
 }
