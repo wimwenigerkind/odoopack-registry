@@ -11,6 +11,7 @@ import AddonNewPage from "@/pages/addon-new.tsx";
 import RepoDetailPage from "@/pages/repo-detail.tsx";
 import LoginPage from "@/pages/login.tsx";
 import ProfilePage from "@/pages/profile.tsx";
+import DevicePage from "@/pages/device.tsx";
 import { ProfileAccountsTab } from "@/pages/profile/accounts-tab.tsx";
 import { ProfileIntegrationsTab } from "@/pages/profile/integrations-tab.tsx";
 import { ProfileReposTab } from "@/pages/profile/repos-tab.tsx";
@@ -32,6 +33,7 @@ const router = createBrowserRouter([
     element: <AuthLayout/>,
     children: [
       { path: "/login", element: <LoginPage/> },
+      { path: "/login/device", element: <DevicePage/> },
     ],
   },
   {

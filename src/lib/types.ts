@@ -92,6 +92,19 @@ export interface CreateTokenRequest {
   expires_in_days?: number
 }
 
+export type DeviceState = "pending" | "approved" | "denied" | "redeemed"
+
+// DeviceAuthorization is a sign in of the CLI that waits for the browser.
+export interface DeviceAuthorization {
+  id: string
+  created_at: string
+  updated_at: string
+  user_code: string
+  scopes: TokenScope[]
+  expires_at: string
+  state: DeviceState
+}
+
 export interface OAuthIntegration {
   id: string
   created_at: string

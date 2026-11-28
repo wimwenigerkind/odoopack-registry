@@ -31,6 +31,7 @@ import { DataTable } from "@/components/data-table/data-table"
 import { DataTableColumnHeader } from "@/components/data-table/data-table-column-header"
 import type { Features } from "@/components/data-table/features"
 import { FormError } from "@/components/form-error"
+import { scopeGroups } from "@/lib/scopes"
 import type {
   ApiToken,
   CreateTokenRequest,
@@ -247,30 +248,6 @@ const expiryItems = [
   { label: "In 30 days", value: "30" },
   { label: "In 90 days", value: "90" },
   { label: "In 1 year", value: "365" },
-]
-
-// The scopes a token can hold, grouped by what they act on. A scope only
-// narrows a token: it never grants more than its owner may do. Sync does not
-// imply read, so that a webhook token cannot download addons.
-const scopeGroups: {
-  resource: string
-  scopes: { scope: TokenScope; label: string; description: string }[]
-}[] = [
-  {
-    resource: "Addons",
-    scopes: [
-      {
-        scope: "addons:read",
-        label: "Read",
-        description: "Resolve and download addons, as the CLI does",
-      },
-      {
-        scope: "addons:sync",
-        label: "Sync",
-        description: "Sync an addon on push, as a webhook does",
-      },
-    ],
-  },
 ]
 
 function ScopePicker({

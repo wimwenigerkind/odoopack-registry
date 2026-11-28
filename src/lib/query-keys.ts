@@ -23,6 +23,7 @@ export const queryKeys = {
     ["admin", "service-accounts", id, "tokens"] as const,
 
   tokens: () => ["me", "tokens"] as const,
+  device: (userCode: string) => ["device", userCode] as const,
   integrations: () => ["me", "integrations"] as const,
   integrationProviders: () => ["integrations", "providers"] as const,
 }
