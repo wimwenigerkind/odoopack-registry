@@ -32,8 +32,8 @@ func TestWebhookErrors(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	const readOnly = "odp_pat_fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
 	tokens := fakeTokens{
-		apitoken.Hash(plainToken): {UserID: uuid.New(), Scopes: []string{apitoken.ScopeAddonsSync}},
-		apitoken.Hash(readOnly):   {UserID: uuid.New(), Scopes: []string{apitoken.ScopeAddonsRead}},
+		apitoken.Hash(plainToken): {UserID: new(uuid.New()), Scopes: []string{apitoken.ScopeAddonsSync}},
+		apitoken.Hash(readOnly):   {UserID: new(uuid.New()), Scopes: []string{apitoken.ScopeAddonsRead}},
 	}
 	r := gin.New()
 	r.Use(problem.Handler(slog.New(slog.DiscardHandler)))

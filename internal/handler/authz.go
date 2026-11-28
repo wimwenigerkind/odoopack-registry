@@ -53,6 +53,15 @@ func currentUserIDPtr(c *gin.Context) *uuid.UUID {
 	return nil
 }
 
+func currentViewer(c *gin.Context, users *repository.UserRepository) (repository.Viewer, error) {
+	p, ok := middleware.CurrentPrincipal(c)
+	if ok && p.Kind == middleware.PrincipalServiceAccount {
+		return repository.Viewer{ServiceAccountID: &p.ID}, nil
+	}
+	admin, err := currentUserIsAdmin(c, users)
+	return repository.Viewer{UserID: currentUserIDPtr(c), Admin: admin}, err
+}
+
 const contextKeyAdmin = "handler.admin"
 
 // currentUserIsAdmin looks the role up once per request; a page of addons
@@ -83,6 +92,12 @@ func canReadAddon(c *gin.Context, addon *models.Addon, groups *repository.GroupR
 	if addon.Visibility == models.VisibilityPublic && mode != config.ModePrivate {
 		return true, nil
 	}
+	if p, ok := middleware.CurrentPrincipal(c); ok && p.Kind == middleware.PrincipalServiceAccount {
+		if addon.Visibility == models.VisibilityPublic {
+			return true, nil
+		}
+		return groups.ServiceAccountCanReadAddon(p.ID, addon.ID)
+	}
 	uid, ok := middleware.CurrentUserID(c)
 	if !ok {
 		return false, nil
@@ -105,6 +120,9 @@ func canReadAddon(c *gin.Context, addon *models.Addon, groups *repository.GroupR
 func canWriteAddon(c *gin.Context, addon *models.Addon, groups *repository.GroupRepository, users *repository.UserRepository) (bool, error) {
 	if owns, err := ownsAddon(c, addon, users); err != nil || owns {
 		return owns, err
+	}
+	if p, ok := middleware.CurrentPrincipal(c); ok && p.Kind == middleware.PrincipalServiceAccount {
+		return groups.ServiceAccountCanWriteAddon(p.ID, addon.ID)
 	}
 	uid, ok := middleware.CurrentUserID(c)
 	if !ok {

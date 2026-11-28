@@ -34,10 +34,12 @@ info:
     What a caller may read depends on the instance mode (`instance.mode`):
 
     - `public`: public addons need no token; a private addon needs the token
-      of its repository owner, an admin, or a member of a group the addon is
-      shared with.
-    - `private`: every addon needs a token. The token of any user reads the
-      public addons; a private addon needs the same as in `public` mode.
+      of its repository owner, an admin, a member of a group the addon is
+      shared with, or a service account in such a group. A share with the
+      `write` role reads the same as one with `read`.
+    - `private`: every addon needs a token. The token of any user or service
+      account reads the public addons; a private addon needs the same as in
+      `public` mode.
 
     An addon the caller may not read answers `404`, the same as an addon that
     does not exist, so the answer does not reveal that it exists.

@@ -35,7 +35,6 @@ type forgejoPushPayload struct {
 func (h *WebhookHandler) Forgejo(c *gin.Context) {
 	// RequireToken with the addons:sync scope runs first.
 	principal, _ := middleware.CurrentPrincipal(c)
-	ownerID := principal.ID
 
 	event := c.GetHeader("X-Forgejo-Event")
 	if event == "" {
@@ -61,14 +60,22 @@ func (h *WebhookHandler) Forgejo(c *gin.Context) {
 		return
 	}
 
-	addons, err := h.addons.ListByOwnerAndRepoPath(ownerID, repoPath)
+	var (
+		addons []models.Addon
+		err    error
+	)
+	if principal.Kind == middleware.PrincipalServiceAccount {
+		addons, err = h.addons.ListByServiceAccountAndRepoPath(principal.ID, repoPath)
+	} else {
+		addons, err = h.addons.ListByOwnerAndRepoPath(principal.ID, repoPath)
+	}
 	if err != nil {
 		c.Error(internal(err))
 		return
 	}
 
 	queued := h.enqueueSyncs(addons)
-	slog.Info("forgejo webhook", "owner", ownerID, "repo", repoPath, "queued", queued)
+	slog.Info("forgejo webhook", "principal", principal.Kind, "id", principal.ID, "repo", repoPath, "queued", queued)
 	c.JSON(http.StatusOK, gin.H{"queued": queued})
 }
 

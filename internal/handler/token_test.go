@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin/binding"
-	"github.com/google/uuid"
 	"github.com/wimwenigerkind/odoopack-registry/internal/apitoken"
 )
 
@@ -16,11 +15,10 @@ const plainToken = "odp_pat_0123456789abcdef0123456789abcdef0123456789abcdef0123
 
 func TestNewAPIToken(t *testing.T) {
 	now := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
-	userID := uuid.New()
 
-	tok := newAPIToken(userID, createTokenRequest{Name: "ci", Scopes: []string{"addons:sync", "addons:read", "addons:sync"}, ExpiresInDays: 30}, plainToken, now)
-	if tok.UserID != userID || tok.Name != "ci" {
-		t.Errorf("owner or name not taken over: %+v", tok)
+	tok := newAPIToken(createTokenRequest{Name: "ci", Scopes: []string{"addons:sync", "addons:read", "addons:sync"}, ExpiresInDays: 30}, plainToken, now)
+	if tok.UserID != nil || tok.ServiceAccountID != nil || tok.Name != "ci" {
+		t.Errorf("owner set or name not taken over: %+v", tok)
 	}
 	if tok.TokenHash != apitoken.Hash(plainToken) {
 		t.Errorf("TokenHash = %s, want the sha256 of the token", tok.TokenHash)
@@ -35,7 +33,7 @@ func TestNewAPIToken(t *testing.T) {
 		t.Errorf("ExpiresAt = %v, want %v", tok.ExpiresAt, want)
 	}
 
-	tok = newAPIToken(userID, createTokenRequest{Name: "ci"}, plainToken, now)
+	tok = newAPIToken(createTokenRequest{Name: "ci"}, plainToken, now)
 	if want := now.AddDate(0, 0, apitoken.DefaultLifetimeDays); tok.ExpiresAt == nil || !tok.ExpiresAt.Equal(want) {
 		t.Errorf("token without expires_in_days expires at %v, want %v", tok.ExpiresAt, want)
 	}
@@ -72,7 +70,7 @@ func TestCreateTokenRequestValidation(t *testing.T) {
 }
 
 func TestTokenResponses(t *testing.T) {
-	tok := newAPIToken(uuid.New(), createTokenRequest{Name: "ci"}, plainToken, time.Now())
+	tok := newAPIToken(createTokenRequest{Name: "ci"}, plainToken, time.Now())
 
 	created, err := json.Marshal(createTokenResponse{APIToken: tok, Token: plainToken})
 	if err != nil {

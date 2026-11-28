@@ -202,7 +202,7 @@ func TestRegistryAuthContract(t *testing.T) {
 		{"private without token", contractTokens{}, "private", "", "/registry/v1/addons/acme/health-check", http.StatusUnauthorized},
 		{"unknown token", contractTokens{}, "public", "odp_unknown", "/registry/v1/addons/essentials", http.StatusUnauthorized},
 		{"unknown token on zipball", contractTokens{}, "public", "odp_unknown", "/registry/v1/zipball/f1740dd9-ca0e-42fd-a63b-b553d3fd3882/6b6c390a387c81ee604b602e49ca6c35646cc619", http.StatusUnauthorized},
-		{"token without the read scope", contractTokens{token: &models.APIToken{UserID: uuid.New(), Scopes: []string{"addons:sync"}}}, "public", "odp_pat_sync", "/registry/v1/addons/acme/health-check", http.StatusForbidden},
+		{"token without the read scope", contractTokens{token: &models.APIToken{UserID: new(uuid.New()), Scopes: []string{"addons:sync"}}}, "public", "odp_pat_sync", "/registry/v1/addons/acme/health-check", http.StatusForbidden},
 		{"token lookup fails", contractTokens{err: errors.New("connection refused")}, "public", "odp_any", "/registry/v1/addons/acme/health-check", http.StatusServiceUnavailable},
 	}
 	for _, tc := range tests {

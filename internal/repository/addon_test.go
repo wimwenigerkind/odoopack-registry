@@ -57,16 +57,16 @@ func TestVisibleQueriesByMode(t *testing.T) {
 			}
 			sqls := map[string]string{
 				"ListVisibleByModule": outer("ListVisibleByModule", func() error {
-					_, err := repo.ListVisibleByModule(tc.userID, tc.isAdmin, tc.mode, []string{"acme_essentials"})
+					_, err := repo.ListVisibleByModule(Viewer{UserID: tc.userID, Admin: tc.isAdmin}, tc.mode, []string{"acme_essentials"})
 					return err
 				}),
 				"VisibleReadyVersions": outer("VisibleReadyVersions", func() error {
-					_, err := repo.VisibleReadyVersions(tc.userID, tc.isAdmin, tc.mode)
+					_, err := repo.VisibleReadyVersions(Viewer{UserID: tc.userID, Admin: tc.isAdmin}, tc.mode)
 					return err
 				}),
 				"VisibleQuery": outer("VisibleQuery", func() error {
 					var page []models.Addon
-					return repo.VisibleQuery(tc.userID, tc.isAdmin, tc.mode, AddonSearch{Series: "17.0"}).Find(&page).Error
+					return repo.VisibleQuery(Viewer{UserID: tc.userID, Admin: tc.isAdmin}, tc.mode, AddonSearch{Series: "17.0"}).Find(&page).Error
 				}),
 			}
 			for name, sql := range sqls {

@@ -59,6 +59,10 @@ func (r *GroupRepository) Delete(id uuid.UUID) error {
 		if err := tx.Where("group_id = ?", id).Delete(&models.GroupAddonAccess{}).Error; err != nil {
 			return err
 		}
+		// The service accounts stay; they only lose what this group allowed.
+		if err := tx.Where("group_id = ?", id).Delete(&models.GroupServiceAccount{}).Error; err != nil {
+			return err
+		}
 		return tx.Delete(&models.Group{}, "id = ?", id).Error
 	})
 }
@@ -89,6 +93,16 @@ func (r *GroupRepository) EnsureMember(groupID, userID uuid.UUID) error {
 func (r *GroupRepository) RemoveMember(groupID, userID uuid.UUID) error {
 	return r.db.Where("group_id = ? AND user_id = ?", groupID, userID).
 		Delete(&models.GroupMembership{}).Error
+}
+
+func (r *GroupRepository) EnsureServiceAccount(groupID, serviceAccountID uuid.UUID) error {
+	return r.db.Clauses(clause.OnConflict{DoNothing: true}).
+		Create(&models.GroupServiceAccount{GroupID: groupID, ServiceAccountID: serviceAccountID}).Error
+}
+
+func (r *GroupRepository) RemoveServiceAccount(groupID, serviceAccountID uuid.UUID) error {
+	return r.db.Where("group_id = ? AND service_account_id = ?", groupID, serviceAccountID).
+		Delete(&models.GroupServiceAccount{}).Error
 }
 
 func (r *GroupRepository) ListMembers(groupID uuid.UUID) ([]models.GroupMembership, error) {
@@ -130,18 +144,29 @@ func (r *GroupRepository) ListAddonAccess(groupID uuid.UUID) ([]AddonGrant, erro
 }
 
 func (r *GroupRepository) UserCanReadAddon(userID, addonID uuid.UUID) (bool, error) {
-	var count int64
-	err := r.userGrants(userID).
-		Where("group_addon_accesses.addon_id = ?", addonID).
-		Count(&count).Error
-	return count > 0, err
+	return granted(r.userGrants(userID), addonID, models.AddonRoleRead)
 }
 
 func (r *GroupRepository) UserCanWriteAddon(userID, addonID uuid.UUID) (bool, error) {
+	return granted(r.userGrants(userID), addonID, models.AddonRoleWrite)
+}
+
+func (r *GroupRepository) ServiceAccountCanReadAddon(serviceAccountID, addonID uuid.UUID) (bool, error) {
+	return granted(r.serviceAccountGrants(serviceAccountID), addonID, models.AddonRoleRead)
+}
+
+func (r *GroupRepository) ServiceAccountCanWriteAddon(serviceAccountID, addonID uuid.UUID) (bool, error) {
+	return granted(r.serviceAccountGrants(serviceAccountID), addonID, models.AddonRoleWrite)
+}
+
+// granted reports whether grants hold role on the addon; write includes read.
+func granted(grants *gorm.DB, addonID uuid.UUID, role models.AddonRole) (bool, error) {
+	q := grants.Where("group_addon_accesses.addon_id = ?", addonID)
+	if role == models.AddonRoleWrite {
+		q = q.Where("group_addon_accesses.role = ?", models.AddonRoleWrite)
+	}
 	var count int64
-	err := r.userGrants(userID).
-		Where("group_addon_accesses.addon_id = ? AND group_addon_accesses.role = ?", addonID, models.AddonRoleWrite).
-		Count(&count).Error
+	err := q.Count(&count).Error
 	return count > 0, err
 }
 
@@ -160,6 +185,12 @@ func (r *GroupRepository) AddonsUserCanWrite(userID uuid.UUID, addonIDs []uuid.U
 		writable[id] = true
 	}
 	return writable, err
+}
+
+func (r *GroupRepository) serviceAccountGrants(serviceAccountID uuid.UUID) *gorm.DB {
+	return r.db.Model(&models.GroupAddonAccess{}).
+		Joins("JOIN group_service_accounts gsa ON gsa.group_id = group_addon_accesses.group_id").
+		Where("gsa.service_account_id = ?", serviceAccountID)
 }
 
 func (r *GroupRepository) userGrants(userID uuid.UUID) *gorm.DB {

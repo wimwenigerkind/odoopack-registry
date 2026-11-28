@@ -42,7 +42,9 @@ var schema = []any{
 	&models.SyncTrigger{},
 	&models.Group{},
 	&models.GroupMembership{},
+	&models.GroupServiceAccount{},
 	&models.GroupAddonAccess{},
+	&models.ServiceAccount{},
 	&models.APIToken{},
 }
 

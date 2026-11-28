@@ -49,9 +49,9 @@ func TestBearerToken(t *testing.T) {
 		later   = "odp_later"
 	)
 	store := &fakeTokens{byHash: map[string]models.APIToken{
-		apitoken.Hash(valid):   {Base: models.Base{ID: uuid.New()}, UserID: userID},
-		apitoken.Hash(expired): {Base: models.Base{ID: uuid.New()}, UserID: userID, ExpiresAt: &past},
-		apitoken.Hash(later):   {Base: models.Base{ID: uuid.New()}, UserID: userID, ExpiresAt: &future},
+		apitoken.Hash(valid):   {Base: models.Base{ID: uuid.New()}, UserID: &userID},
+		apitoken.Hash(expired): {Base: models.Base{ID: uuid.New()}, UserID: &userID, ExpiresAt: &past},
+		apitoken.Hash(later):   {Base: models.Base{ID: uuid.New()}, UserID: &userID, ExpiresAt: &future},
 	}}
 
 	tests := []struct {
@@ -93,9 +93,9 @@ func TestRegistryAuth(t *testing.T) {
 	userID := uuid.New()
 	past := time.Now().Add(-time.Hour)
 	store := &fakeTokens{byHash: map[string]models.APIToken{
-		apitoken.Hash("odp_valid"):   {Base: models.Base{ID: uuid.New()}, UserID: userID, Scopes: []string{apitoken.ScopeAddonsRead}},
-		apitoken.Hash("odp_expired"): {Base: models.Base{ID: uuid.New()}, UserID: userID, Scopes: []string{apitoken.ScopeAddonsRead}, ExpiresAt: &past},
-		apitoken.Hash("odp_sync"):    {Base: models.Base{ID: uuid.New()}, UserID: userID, Scopes: []string{apitoken.ScopeAddonsSync}},
+		apitoken.Hash("odp_valid"):   {Base: models.Base{ID: uuid.New()}, UserID: &userID, Scopes: []string{apitoken.ScopeAddonsRead}},
+		apitoken.Hash("odp_expired"): {Base: models.Base{ID: uuid.New()}, UserID: &userID, Scopes: []string{apitoken.ScopeAddonsRead}, ExpiresAt: &past},
+		apitoken.Hash("odp_sync"):    {Base: models.Base{ID: uuid.New()}, UserID: &userID, Scopes: []string{apitoken.ScopeAddonsSync}},
 	}}
 	down := &fakeTokens{err: errors.New("connection refused")}
 	const realm = "https://registry.example.com"
@@ -148,7 +148,7 @@ func TestRegistryAuthPrincipal(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	userID, tokenID := uuid.New(), uuid.New()
 	store := &fakeTokens{byHash: map[string]models.APIToken{
-		apitoken.Hash("odp_valid"): {Base: models.Base{ID: tokenID}, UserID: userID, Scopes: []string{apitoken.ScopeAddonsRead}},
+		apitoken.Hash("odp_valid"): {Base: models.Base{ID: tokenID}, UserID: &userID, Scopes: []string{apitoken.ScopeAddonsRead}},
 	}}
 	var got Principal
 	r := gin.New()
@@ -182,5 +182,23 @@ func TestPrincipalAllows(t *testing.T) {
 		if got := tt.p.Allows(read); got != tt.want {
 			t.Errorf("%s: Allows = %v, want %v", tt.name, got, tt.want)
 		}
+	}
+}
+
+func TestBearerTokenOfServiceAccount(t *testing.T) {
+	accountID, tokenID := uuid.New(), uuid.New()
+	store := &fakeTokens{byHash: map[string]models.APIToken{
+		apitoken.Hash("odp_sat_ci"): {Base: models.Base{ID: tokenID}, ServiceAccountID: &accountID, Scopes: []string{apitoken.ScopeAddonsRead}},
+	}}
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
+
+	got, err := bearerToken("Bearer odp_sat_ci", store, time.Now())
+	if err != nil || got.Kind != PrincipalServiceAccount || got.ID != accountID || got.TokenID != tokenID {
+		t.Fatalf("principal = %+v, %v", got, err)
+	}
+	setPrincipal(c, got)
+	if _, ok := CurrentUserID(c); ok {
+		t.Error("a service account passes as a user")
 	}
 }

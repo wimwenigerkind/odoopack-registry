@@ -10,7 +10,10 @@ import (
 
 // The prefix names the kind of principal, so that a leaked token is
 // recognisable to secret scanners and to whoever finds it.
-const PersonalPrefix = "odp_pat_"
+const (
+	PersonalPrefix       = "odp_pat_"
+	ServiceAccountPrefix = "odp_sat_"
+)
 
 const (
 	ScopeAddonsRead = "addons:read"

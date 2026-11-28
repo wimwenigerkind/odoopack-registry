@@ -72,7 +72,7 @@ func TestStoreDownBearerTokenStillWorks(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	userID := uuid.New()
 	tokens := &fakeTokens{byHash: map[string]models.APIToken{
-		apitoken.Hash("odp_acme"): {Base: models.Base{ID: uuid.New()}, UserID: userID, Scopes: []string{apitoken.ScopeAddonsRead}},
+		apitoken.Hash("odp_acme"): {Base: models.Base{ID: uuid.New()}, UserID: &userID, Scopes: []string{apitoken.ScopeAddonsRead}},
 	}}
 	r := gin.New()
 	r.GET("/registry/v1/addons/*name", OptionalAuth(&downSessions{}), RegistryAuth(tokens, "public", "https://registry.example.com"), whoami)

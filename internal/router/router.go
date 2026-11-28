@@ -46,6 +46,7 @@ func New(d Deps) (*gin.Engine, error) {
 	userRepo := repository.NewUserRepository(d.DB)
 	groupRepo := repository.NewGroupRepository(d.DB)
 	tokenRepo := repository.NewAPITokenRepository(d.DB)
+	serviceAccountRepo := repository.NewServiceAccountRepository(d.DB)
 	syncTriggerRepo := repository.NewSyncTriggerRepository(d.DB)
 	integrationRepo := repository.NewIntegrationRepository(d.DB, d.Cipher)
 	queue := worker.NewQueue(d.DB)
@@ -59,6 +60,7 @@ func New(d Deps) (*gin.Engine, error) {
 	groups := handler.NewGroupHandler(groupRepo, userRepo, addonRepo)
 	users := handler.NewUserHandler(userRepo, groupRepo)
 	tokens := handler.NewTokenHandler(tokenRepo)
+	serviceAccounts := handler.NewServiceAccountHandler(serviceAccountRepo, groupRepo, tokenRepo)
 	integrations := handler.NewIntegrationHandler(d.Auth, d.States, integrationRepo, d.CookieSecure)
 	webhooks := handler.NewWebhookHandler(addonRepo, queue)
 
@@ -130,6 +132,16 @@ func New(d Deps) (*gin.Engine, error) {
 		api.POST("/groups/:id/addons", requireAdmin, groups.GrantAddon)
 		api.DELETE("/groups/:id/addons/:addon_id", requireAdmin, groups.RevokeAddon)
 		api.GET("/groups/:id/addons", requireAdmin, groups.ListAddons)
+		api.GET("/groups/:id/service-accounts", requireAdmin, serviceAccounts.ListOfGroup)
+		api.POST("/groups/:id/service-accounts", requireAdmin, serviceAccounts.AddToGroup)
+		api.DELETE("/groups/:id/service-accounts/:service_account_id", requireAdmin, serviceAccounts.RemoveFromGroup)
+		api.POST("/service-accounts", requireAdmin, serviceAccounts.Create)
+		api.GET("/service-accounts", requireAdmin, serviceAccounts.ListAll)
+		api.GET("/service-accounts/:id", requireAdmin, serviceAccounts.Get)
+		api.DELETE("/service-accounts/:id", requireAdmin, serviceAccounts.Delete)
+		api.POST("/service-accounts/:id/tokens", requireAdmin, serviceAccounts.CreateToken)
+		api.GET("/service-accounts/:id/tokens", requireAdmin, serviceAccounts.ListTokens)
+		api.DELETE("/service-accounts/:id/tokens/:token_id", requireAdmin, serviceAccounts.DeleteToken)
 	}
 
 	reg := r.Group("/registry/v1", problem.Handler(d.Log))

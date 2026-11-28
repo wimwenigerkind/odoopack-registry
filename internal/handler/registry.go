@@ -70,12 +70,12 @@ func (h *RegistryHandler) Get(c *gin.Context) {
 		return
 	}
 
-	admin, err := currentUserIsAdmin(c, h.users)
+	viewer, err := currentViewer(c, h.users)
 	if err != nil {
 		c.Error(internal(err))
 		return
 	}
-	resolveVersionDepends(h.addons, addon.Versions, currentUserIDPtr(c), admin, h.mode)
+	resolveVersionDepends(h.addons, addon.Versions, viewer, h.mode)
 
 	c.JSON(http.StatusOK, registryResponse(addon, h.baseURL))
 }

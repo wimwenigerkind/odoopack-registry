@@ -80,7 +80,8 @@ func TestMigrateHashesLegacyTokens(t *testing.T) {
 		t.Errorf("migrated token = %+v", tok)
 	}
 
-	fresh := models.APIToken{UserID: uuid.New(), Name: "acme ci", TokenHash: apitoken.Hash("odp_new"), Prefix: "odp_new", LastFour: "_new"}
+	owner := uuid.New()
+	fresh := models.APIToken{UserID: &owner, Name: "acme ci", TokenHash: apitoken.Hash("odp_new"), Prefix: "odp_new", LastFour: "_new"}
 	if err := db.Create(&fresh).Error; err != nil {
 		t.Errorf("create after migration: %v", err)
 	}
@@ -105,6 +106,34 @@ func assertNotNull(t *testing.T, db *gorm.DB, columns ...string) {
 					t.Errorf("%s is nullable", name)
 				}
 			}
+		}
+	}
+}
+
+// TestMigrateLetsServiceAccountsOwnTokens migrates a table from before
+// service accounts, whose user_id was NOT NULL.
+func TestMigrateLetsServiceAccountsOwnTokens(t *testing.T) {
+	db := testDB(t)
+	if err := db.AutoMigrate(&legacyAPIToken{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(t.Context(), db, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	accountID := uuid.New()
+	owned := models.APIToken{ServiceAccountID: &accountID, Name: "acme ci", TokenHash: apitoken.Hash("odp_sat_a"), Prefix: "odp_sat_a", LastFour: "_sat"}
+	if err := db.Create(&owned).Error; err != nil {
+		t.Fatalf("token of a service account: %v", err)
+	}
+	userID := uuid.New()
+	for name, tok := range map[string]models.APIToken{
+		"no owner":   {TokenHash: apitoken.Hash("odp_none")},
+		"two owners": {UserID: &userID, ServiceAccountID: &accountID, TokenHash: apitoken.Hash("odp_both")},
+	} {
+		tok.Name, tok.Prefix, tok.LastFour = "acme", "odp_", "x"
+		if err := db.Create(&tok).Error; err == nil {
+			t.Errorf("%s: stored, want the check to refuse it", name)
 		}
 	}
 }

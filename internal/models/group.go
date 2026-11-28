@@ -17,6 +17,14 @@ type GroupMembership struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+// GroupServiceAccount puts a service account in a group, the way
+// GroupMembership does for a user.
+type GroupServiceAccount struct {
+	GroupID          uuid.UUID `gorm:"primaryKey;type:uuid" json:"group_id"`
+	ServiceAccountID uuid.UUID `gorm:"primaryKey;type:uuid" json:"service_account_id"`
+	CreatedAt        time.Time `json:"created_at"`
+}
+
 // AddonRole is what a group may do with an addon. read downloads it; write
 // also syncs it, builds a pinned reference on demand and sees build errors.
 // Settings, visibility and deletion stay with the repository owner.

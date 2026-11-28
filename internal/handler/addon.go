@@ -67,14 +67,14 @@ func (h *AddonHandler) respond(c *gin.Context, addon *models.Addon) {
 		c.Error(internal(err))
 		return
 	}
-	admin, err := currentUserIsAdmin(c, h.users)
+	viewer, err := currentViewer(c, h.users)
 	if err != nil {
 		c.Error(internal(err))
 		return
 	}
 	hideFromNonWriters(addon, writer)
 	annotateVersions(addon.Versions)
-	resolveVersionDepends(h.addons, addon.Versions, currentUserIDPtr(c), admin, h.mode)
+	resolveVersionDepends(h.addons, addon.Versions, viewer, h.mode)
 	c.JSON(http.StatusOK, addonResponse{Addon: addon, CanWrite: writer, CanManage: manager})
 }
 
@@ -113,7 +113,7 @@ func (h *AddonHandler) List(c *gin.Context) {
 		c.Error(internal(err))
 		return
 	}
-	q := h.addons.VisibleQuery(currentUserIDPtr(c), isAdmin, h.mode, repository.AddonSearch{
+	q := h.addons.VisibleQuery(repository.Viewer{UserID: currentUserIDPtr(c), Admin: isAdmin}, h.mode, repository.AddonSearch{
 		Query:  strings.TrimSpace(c.Query("q")),
 		Series: strings.TrimSpace(c.Query("series")),
 	}).
@@ -155,12 +155,12 @@ func (h *AddonHandler) List(c *gin.Context) {
 }
 
 func (h *AddonHandler) ListSeries(c *gin.Context) {
-	admin, err := currentUserIsAdmin(c, h.users)
+	viewer, err := currentViewer(c, h.users)
 	if err != nil {
 		c.Error(internal(err))
 		return
 	}
-	versions, err := h.addons.VisibleReadyVersions(currentUserIDPtr(c), admin, h.mode)
+	versions, err := h.addons.VisibleReadyVersions(viewer, h.mode)
 	if err != nil {
 		c.Error(internal(err))
 		return

@@ -90,7 +90,7 @@ func seedDeps(t *testing.T, db *gorm.DB) depsFixture {
 func oldResolve(t *testing.T, db *gorm.DB, versions []models.AddonVersion, userID *uuid.UUID, isAdmin bool, mode config.Mode) {
 	t.Helper()
 	var visible []models.Addon
-	if err := repository.NewAddonRepository(db).VisibleQuery(userID, isAdmin, mode, repository.AddonSearch{}).Find(&visible).Error; err != nil {
+	if err := repository.NewAddonRepository(db).VisibleQuery(repository.Viewer{UserID: userID, Admin: isAdmin}, mode, repository.AddonSearch{}).Find(&visible).Error; err != nil {
 		t.Fatal(err)
 	}
 	var allNames []string
@@ -127,7 +127,7 @@ func TestResolveVersionDependsMatchesFullScan(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := cloneVersions(f.versions)
-			resolveVersionDepends(addons, got, tc.userID, tc.isAdmin, tc.mode)
+			resolveVersionDepends(addons, got, repository.Viewer{UserID: tc.userID, Admin: tc.isAdmin}, tc.mode)
 			want := cloneVersions(f.versions)
 			oldResolve(t, db, want, tc.userID, tc.isAdmin, tc.mode)
 
@@ -169,7 +169,7 @@ func TestResolveVersionDependsCostIgnoresRegistrySize(t *testing.T) {
 	addons := repository.NewAddonRepository(db)
 	measure := func() (int64, int64) {
 		queries, rows, counting = 0, 0, true
-		resolveVersionDepends(addons, cloneVersions(f.versions), &f.admin, true, "private")
+		resolveVersionDepends(addons, cloneVersions(f.versions), repository.Viewer{UserID: &f.admin, Admin: true}, "private")
 		counting = false
 		return queries, rows
 	}

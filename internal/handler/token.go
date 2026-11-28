@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/wimwenigerkind/odoopack-registry/internal/apitoken"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
 	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
@@ -54,7 +53,8 @@ type createTokenResponse struct {
 	Token string `json:"token"`
 }
 
-func newAPIToken(userID uuid.UUID, req createTokenRequest, plain string, now time.Time) models.APIToken {
+// newAPIToken leaves the owner to the caller.
+func newAPIToken(req createTokenRequest, plain string, now time.Time) models.APIToken {
 	prefix, lastFour := apitoken.DisplayParts(plain)
 	days := req.ExpiresInDays
 	if days == 0 {
@@ -64,7 +64,6 @@ func newAPIToken(userID uuid.UUID, req createTokenRequest, plain string, now tim
 	scopes := slices.Clone(req.Scopes)
 	slices.Sort(scopes)
 	return models.APIToken{
-		UserID:    userID,
 		Name:      req.Name,
 		TokenHash: apitoken.Hash(plain),
 		Prefix:    prefix,
@@ -80,6 +79,11 @@ func (h *TokenHandler) Create(c *gin.Context) {
 		c.Error(err)
 		return
 	}
+	issueToken(c, h.tokens, apitoken.PersonalPrefix, func(tok *models.APIToken) { tok.UserID = &userID })
+}
+
+// issueToken answers with the plain token, the only time it is shown.
+func issueToken(c *gin.Context, tokens *repository.APITokenRepository, prefix string, setOwner func(*models.APIToken)) {
 	var req createTokenRequest
 	if err := bindJSON(c, &req); err != nil {
 		c.Error(err)
@@ -89,14 +93,14 @@ func (h *TokenHandler) Create(c *gin.Context) {
 		c.Error(err)
 		return
 	}
-	plain, err := apitoken.Generate(apitoken.PersonalPrefix)
+	plain, err := apitoken.Generate(prefix)
 	if err != nil {
 		c.Error(internal(err))
 		return
 	}
-
-	tok := newAPIToken(userID, req, plain, time.Now())
-	if err := h.tokens.Create(&tok); err != nil {
+	tok := newAPIToken(req, plain, time.Now())
+	setOwner(&tok)
+	if err := tokens.Create(&tok); err != nil {
 		c.Error(internal(err))
 		return
 	}
@@ -128,7 +132,7 @@ func (h *TokenHandler) Delete(c *gin.Context) {
 		c.Error(err)
 		return
 	}
-	if err := lookup(h.tokens.Delete(id, userID), "token not found"); err != nil {
+	if err := lookup(h.tokens.DeleteOfUser(id, userID), "token not found"); err != nil {
 		c.Error(err)
 		return
 	}

@@ -22,7 +22,10 @@ const contextKeyPrincipal = "auth.principal"
 
 type PrincipalKind string
 
-const PrincipalUser PrincipalKind = "user"
+const (
+	PrincipalUser           PrincipalKind = "user"
+	PrincipalServiceAccount PrincipalKind = "service_account"
+)
 
 // Principal is whoever a request acts for, through a browser session or
 // through the token TokenID.
@@ -183,8 +186,17 @@ func bearerToken(header string, tokens TokenStore, now time.Time) (Principal, er
 	if tok == nil || apitoken.Expired(tok.ExpiresAt, now) {
 		return Principal{}, errInvalidToken
 	}
+	p := Principal{TokenID: tok.ID, Scopes: tok.Scopes}
+	switch {
+	case tok.UserID != nil:
+		p.Kind, p.ID = PrincipalUser, *tok.UserID
+	case tok.ServiceAccountID != nil:
+		p.Kind, p.ID = PrincipalServiceAccount, *tok.ServiceAccountID
+	default:
+		return Principal{}, errInvalidToken
+	}
 	_ = tokens.TouchLastUsed(tok.ID, now)
-	return Principal{Kind: PrincipalUser, ID: tok.UserID, TokenID: tok.ID, Scopes: tok.Scopes}, nil
+	return p, nil
 }
 
 // CurrentUserID is ok only when the request acts for a user.

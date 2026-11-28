@@ -39,8 +39,22 @@ func (r *APITokenRepository) GetByHash(hash string) (*models.APIToken, error) {
 	return &token, nil
 }
 
-func (r *APITokenRepository) Delete(id, userID uuid.UUID) error {
-	res := r.db.Where("id = ? AND user_id = ?", id, userID).Delete(&models.APIToken{})
+func (r *APITokenRepository) ListByServiceAccount(serviceAccountID uuid.UUID) ([]models.APIToken, error) {
+	var tokens []models.APIToken
+	err := r.db.Where("service_account_id = ?", serviceAccountID).Order("created_at DESC").Find(&tokens).Error
+	return tokens, err
+}
+
+func (r *APITokenRepository) DeleteOfUser(id, userID uuid.UUID) error {
+	return r.deleteWhere("id = ? AND user_id = ?", id, userID)
+}
+
+func (r *APITokenRepository) DeleteOfServiceAccount(id, serviceAccountID uuid.UUID) error {
+	return r.deleteWhere("id = ? AND service_account_id = ?", id, serviceAccountID)
+}
+
+func (r *APITokenRepository) deleteWhere(query string, args ...any) error {
+	res := r.db.Where(query, args...).Delete(&models.APIToken{})
 	if res.Error != nil {
 		return res.Error
 	}

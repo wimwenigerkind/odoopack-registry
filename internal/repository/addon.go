@@ -108,6 +108,21 @@ func (r *AddonRepository) ListByOwnerAndRepoPath(ownerID uuid.UUID, repoPath str
 	return addons, err
 }
 
+// ListByServiceAccountAndRepoPath returns the addons of the repository that a
+// group of the service account may write.
+func (r *AddonRepository) ListByServiceAccountAndRepoPath(serviceAccountID uuid.UUID, repoPath string) ([]models.Addon, error) {
+	var addons []models.Addon
+	err := r.db.
+		Preload("Repo").
+		Joins("Repo").
+		Joins("JOIN group_addon_accesses gaa ON gaa.addon_id = addons.id AND gaa.role = ?", models.AddonRoleWrite).
+		Joins("JOIN group_service_accounts gsa ON gsa.group_id = gaa.group_id").
+		Where("gsa.service_account_id = ?", serviceAccountID).
+		Where(`"Repo".git_url LIKE ?`, "%"+repoPath+"%").
+		Find(&addons).Error
+	return addons, err
+}
+
 // moduleNameSQL is name.ModuleName as SQL, so a module name from a manifest
 // finds its addon without loading every name. Migrate indexes the same
 // expression; the two have to change together.
@@ -126,19 +141,38 @@ type AddonSearch struct {
 	Series string
 }
 
+// Viewer is who reads addons: a user, a service account, or nobody.
+type Viewer struct {
+	UserID           *uuid.UUID
+	ServiceAccountID *uuid.UUID
+	Admin            bool
+}
+
 // VisibleQuery selects the addons the caller may read. mode is the instance
 // mode: a private instance shows nothing to an anonymous caller, not even
 // public addons, the same rule canReadAddon applies to a single addon.
-func (r *AddonRepository) VisibleQuery(userID *uuid.UUID, isAdmin bool, mode config.Mode, s AddonSearch) *gorm.DB {
+func (r *AddonRepository) VisibleQuery(v Viewer, mode config.Mode, s AddonSearch) *gorm.DB {
 	db := r.db.Model(&models.Addon{}).Joins("Repo")
 
 	switch {
-	case isAdmin:
-	case userID == nil && mode == config.ModePrivate:
+	case v.Admin:
+	case v.ServiceAccountID != nil:
+		groupGrant := r.db.
+			Table("group_service_accounts AS gsa").
+			Select("1").
+			Joins("JOIN group_addon_accesses gaa ON gaa.group_id = gsa.group_id").
+			Where("gsa.service_account_id = ?", *v.ServiceAccountID).
+			Where("gaa.addon_id = addons.id")
+		db = db.Where(
+			r.db.Where("addons.visibility = ?", models.VisibilityPublic).
+				Or("EXISTS (?)", groupGrant),
+		)
+	case v.UserID == nil && mode == config.ModePrivate:
 		db = db.Where("FALSE")
-	case userID == nil:
+	case v.UserID == nil:
 		db = db.Where("addons.visibility = ?", models.VisibilityPublic)
 	default:
+		userID := v.UserID
 		groupGrant := r.db.
 			Table("group_memberships AS gm").
 			Select("1").
@@ -179,10 +213,10 @@ func (r *AddonRepository) VisibleQuery(userID *uuid.UUID, isAdmin bool, mode con
 	return db
 }
 
-func (r *AddonRepository) VisibleReadyVersions(userID *uuid.UUID, isAdmin bool, mode config.Mode) ([]string, error) {
+func (r *AddonRepository) VisibleReadyVersions(v Viewer, mode config.Mode) ([]string, error) {
 	// VisibleQuery joins Repo, and gorm selects the joined columns too, which an
 	// IN subquery cannot take; reading only the id from it keeps one column.
-	visibleIDs := r.db.Table("(?) AS visible", r.VisibleQuery(userID, isAdmin, mode, AddonSearch{})).Select("visible.id")
+	visibleIDs := r.db.Table("(?) AS visible", r.VisibleQuery(v, mode, AddonSearch{})).Select("visible.id")
 	var versions []string
 	err := r.db.
 		Table("addon_versions AS av").
@@ -193,9 +227,9 @@ func (r *AddonRepository) VisibleReadyVersions(userID *uuid.UUID, isAdmin bool, 
 	return versions, err
 }
 
-func (r *AddonRepository) ListVisibleByModule(userID *uuid.UUID, isAdmin bool, mode config.Mode, modules []string) ([]models.Addon, error) {
+func (r *AddonRepository) ListVisibleByModule(v Viewer, mode config.Mode, modules []string) ([]models.Addon, error) {
 	var addons []models.Addon
-	err := r.VisibleQuery(userID, isAdmin, mode, AddonSearch{}).
+	err := r.VisibleQuery(v, mode, AddonSearch{}).
 		Where(moduleNameSQL+" IN ?", modules).
 		Find(&addons).Error
 	return addons, err
