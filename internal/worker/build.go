@@ -37,7 +37,7 @@ type Consumer struct {
 	wg              sync.WaitGroup
 
 	lsRemote    func(ctx context.Context, url string, env []string) ([]git.Ref, error)
-	cloneAndZip func(ctx context.Context, url string, env []string, ref, rootDir, subpath string) (git.ArchiveResult, error)
+	cloneAndZip func(ctx context.Context, url string, env []string, ref git.Ref, rootDir, subpath string) (git.ArchiveResult, error)
 }
 
 // retryBackoff is the delay before a failed job runs again, multiplied by
@@ -60,8 +60,8 @@ func NewConsumer(db *gorm.DB, versionRepo *repository.AddonVersionRepository, in
 		lsRemote:        git.LsRemote,
 	}
 	sizes := git.SizeLimits{Clone: limits.CloneMaxSize, Zip: limits.ZipMaxSize}
-	c.cloneAndZip = func(ctx context.Context, url string, env []string, ref, rootDir, subpath string) (git.ArchiveResult, error) {
-		return git.CloneAndZip(ctx, url, env, ref, rootDir, subpath, sizes)
+	c.cloneAndZip = func(ctx context.Context, url string, env []string, ref git.Ref, rootDir, subpath string) (git.ArchiveResult, error) {
+		return git.CloneAndZip(ctx, url, env, ref.FullName(), ref.SHA, rootDir, subpath, sizes)
 	}
 	return c
 }
@@ -231,6 +231,7 @@ func planVersions(refs []git.Ref, defaultBranch string, maxTags, maxBranches int
 		v version.Version
 	}
 	var tags, branches []planned
+	tagIndex := map[string]int{}
 	for _, r := range refs {
 		s, err := refVersion(r)
 		if err != nil {
@@ -239,11 +240,22 @@ func planVersions(refs []git.Ref, defaultBranch string, maxTags, maxBranches int
 		}
 		v, _ := version.Parse(s)
 		p := planned{desiredVersion{Version: s, Ref: r}, v}
-		if r.Type == git.RefTag {
-			tags = append(tags, p)
-		} else {
+		if r.Type != git.RefTag {
 			branches = append(branches, p)
+			continue
 		}
+		i, dup := tagIndex[s]
+		if !dup {
+			tagIndex[s] = len(tags)
+			tags = append(tags, p)
+			continue
+		}
+		keep, skip := tags[i].Ref, r
+		if preferTag(r, keep, s) {
+			keep, skip = r, keep
+			tags[i] = p
+		}
+		slog.Warn("skipping tag of a version another tag provides", "ref", skip.Name, "version", s, "kept", keep.Name)
 	}
 
 	slices.SortFunc(tags, func(a, b planned) int { return version.Compare(b.v, a.v) })
@@ -277,6 +289,16 @@ func planVersions(refs []git.Ref, defaultBranch string, maxTags, maxBranches int
 		}
 	}
 	return desired, skipped
+}
+
+// preferTag decides between two tags of version v, such as v19.0.1.0.0 and
+// 19.0.1.0.0: the canonical spelling wins, then the smaller name, so the
+// choice does not depend on the order ls-remote lists them in.
+func preferTag(a, b git.Ref, v string) bool {
+	if a.Name == v || b.Name == v {
+		return a.Name == v
+	}
+	return a.Name < b.Name
 }
 
 func versionNames(ds []desiredVersion, limit int) []string {
@@ -355,7 +377,7 @@ func (c *Consumer) buildVersion(ctx context.Context, job models.SyncJob, remote 
 	}
 
 	rootDir := name.ModuleName(job.Name)
-	archive, err := c.cloneAndZip(ctx, remote.URL, remote.Env, d.Ref.Name, rootDir, job.Subpath)
+	archive, err := c.cloneAndZip(ctx, remote.URL, remote.Env, d.Ref, rootDir, job.Subpath)
 	if err != nil {
 		_ = c.versionRepo.FailBuild(av.ID, auth.RedactURLCredentials(err.Error()))
 		return err

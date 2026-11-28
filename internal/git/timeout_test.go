@@ -42,7 +42,7 @@ func TestGitStopsAtTheContextDeadline(t *testing.T) {
 			return err
 		},
 		"clone": func(ctx context.Context) error {
-			_, err := CloneAndZip(ctx, url, env, "main", "addons", "", testLimits)
+			_, err := CloneAndZip(ctx, url, env, "refs/heads/main", "0123456789abcdef0123456789abcdef01234567", "addons", "", testLimits)
 			return err
 		},
 		"fetch": func(ctx context.Context) error {

@@ -2,8 +2,10 @@ package git
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -117,5 +119,97 @@ func TestReadManifest(t *testing.T) {
 	}
 	if m.Name != "Test Addon" {
 		t.Errorf("name = %q, want %q", m.Name, "Test Addon")
+	}
+}
+
+func revParse(t *testing.T, dir, rev string) string {
+	t.Helper()
+	out, err := outputGit(context.Background(), dir, nil, "rev-parse", rev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// commitReadme commits a new README on the checked out branch and returns the
+// commit.
+func commitReadme(t *testing.T, dir, content string) string {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"add", "-A"},
+		{"-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false",
+			"commit", "-q", "-m", content},
+	} {
+		if err := runGit(context.Background(), dir, nil, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return revParse(t, dir, "HEAD")
+}
+
+// protocolV0 makes the client speak protocol v0, where the server refuses a
+// commit that no ref advertises, so CloneAndZip has to fall back to the ref.
+var protocolV0 = []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=protocol.version", "GIT_CONFIG_VALUE_0=0"}
+
+func TestCloneAndZipArchivesTheListedCommit(t *testing.T) {
+	dir := commitRepo(t, map[string]string{"README.md": "listed"})
+	url, env := serveRepo(t, dir)
+
+	refs, err := LsRemote(context.Background(), url, env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(refs) != 1 || refs[0].FullName() != "refs/heads/main" {
+		t.Fatalf("refs = %+v, want main", refs)
+	}
+	listed := refs[0].SHA
+	commitReadme(t, dir, "pushed after the listing")
+
+	res, err := CloneAndZip(context.Background(), url, env, "refs/heads/main", listed, "acme", "", testLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Remove(res.ZipPath)
+	if res.Readme != "listed" {
+		t.Errorf("readme = %q, want the listed commit", res.Readme)
+	}
+
+	_, err = CloneAndZip(context.Background(), url, append(env, protocolV0...), "refs/heads/main", listed, "acme", "", testLimits)
+	if !errors.Is(err, ErrRefMoved) {
+		t.Errorf("without fetching by commit: err = %v, want ErrRefMoved", err)
+	}
+}
+
+// A branch and a tag of one name are different versions (dev-<name> and
+// <name>); each builds from its own commit, also when the commit has to be
+// fetched by its ref.
+func TestCloneAndZipKeepsBranchAndTagApart(t *testing.T) {
+	dir := commitRepo(t, map[string]string{"README.md": "tag"})
+	tagSHA := revParse(t, dir, "HEAD")
+	for _, args := range [][]string{{"tag", "19.0.1.0.0"}, {"checkout", "-q", "-b", "19.0.1.0.0"}} {
+		if err := runGit(context.Background(), dir, nil, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	branchSHA := commitReadme(t, dir, "branch")
+	url, env := serveRepo(t, dir)
+
+	for _, tc := range []struct{ ref, sha, want string }{
+		{"refs/tags/19.0.1.0.0", tagSHA, "tag"},
+		{"refs/heads/19.0.1.0.0", branchSHA, "branch"},
+	} {
+		for name, env := range map[string][]string{"v2": env, "v0": append(slices.Clone(env), protocolV0...)} {
+			res, err := CloneAndZip(context.Background(), url, env, tc.ref, tc.sha, "acme", "", testLimits)
+			if err != nil {
+				t.Fatalf("%s %s: %v", name, tc.ref, err)
+			}
+			_ = os.Remove(res.ZipPath)
+			if res.Readme != tc.want {
+				t.Errorf("%s %s: readme = %q, want %q", name, tc.ref, res.Readme, tc.want)
+			}
+		}
 	}
 }

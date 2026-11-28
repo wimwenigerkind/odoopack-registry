@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -19,6 +21,14 @@ type Ref struct {
 	Type RefType
 	Name string
 	SHA  string
+}
+
+// FullName keeps a branch and a tag of the same name apart.
+func (r Ref) FullName() string {
+	if r.Type == RefBranch {
+		return "refs/heads/" + r.Name
+	}
+	return "refs/tags/" + r.Name
 }
 
 func LsRemote(ctx context.Context, url string, env []string) ([]Ref, error) {
@@ -76,7 +86,8 @@ func LsRemote(ctx context.Context, url string, env []string) ([]Ref, error) {
 		return nil, err
 	}
 
-	for name, e := range tags {
+	for _, name := range slices.Sorted(maps.Keys(tags)) {
+		e := tags[name]
 		sha := e.peeled
 		if sha == "" {
 			sha = e.direct

@@ -257,7 +257,7 @@ func TestFailedBuildIsRetriedUntilMaxAttempts(t *testing.T) {
 		return []git.Ref{{Type: git.RefTag, Name: "19.0.1.0.0", SHA: "0123456789abcdef0123456789abcdef01234567"}}, nil
 	}
 	cloneErr := errors.New("git clone https://oauth2:s3cret@git.example.com/acme/addons.git: unreachable")
-	c.cloneAndZip = func(context.Context, string, []string, string, string, string) (git.ArchiveResult, error) {
+	c.cloneAndZip = func(context.Context, string, []string, git.Ref, string, string) (git.ArchiveResult, error) {
 		return git.ArchiveResult{}, cloneErr
 	}
 	log := slog.New(slog.DiscardHandler)
@@ -341,7 +341,7 @@ func TestZipOverTheLimitFailsTheBuild(t *testing.T) {
 	c.lsRemote = func(context.Context, string, []string) ([]git.Ref, error) {
 		return []git.Ref{{Type: git.RefTag, Name: "19.0.1.0.0", SHA: "0123456789abcdef0123456789abcdef01234567"}}, nil
 	}
-	c.cloneAndZip = func(context.Context, string, []string, string, string, string) (git.ArchiveResult, error) {
+	c.cloneAndZip = func(context.Context, string, []string, git.Ref, string, string) (git.ArchiveResult, error) {
 		return git.ArchiveResult{}, fmt.Errorf("git archive 19.0.1.0.0: %w of 100 MiB", git.ErrZipTooLarge)
 	}
 	job := models.SyncJob{AddonID: addon.ID, Name: addon.Name, GitURL: addon.Repo.GitURL}

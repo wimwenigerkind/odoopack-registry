@@ -33,7 +33,7 @@ func TestNetworkOperationsCheckTheRemote(t *testing.T) {
 	const url = "https://git.example.com/acme/addons.git"
 	ctx := context.Background()
 	_, lsErr := LsRemote(ctx, url, nil)
-	_, cloneErr := CloneAndZip(ctx, url, nil, "main", "r", "", testLimits)
+	_, cloneErr := CloneAndZip(ctx, url, nil, "refs/heads/main", "0123456789abcdef0123456789abcdef01234567", "r", "", testLimits)
 	_, fetchErr := CloneAndZipAtSHA(ctx, url, nil, "0123456789abcdef0123456789abcdef01234567", "r", "", testLimits)
 	for _, err := range []error{lsErr, cloneErr, fetchErr} {
 		if !errors.Is(err, validate.ErrHostNotAllowed) {

@@ -67,7 +67,7 @@ func TestFailedCloneKeepsTokenOut(t *testing.T) {
 			ctx := context.Background()
 
 			_, lsErr := git.LsRemote(ctx, remote.URL, env)
-			_, cloneErr := git.CloneAndZip(ctx, remote.URL, env, "main", "r", "", limits)
+			_, cloneErr := git.CloneAndZip(ctx, remote.URL, env, "refs/heads/main", "0123456789abcdef0123456789abcdef01234567", "r", "", limits)
 			_, fetchErr := git.CloneAndZipAtSHA(ctx, remote.URL, env, "0123456789abcdef0123456789abcdef01234567", "r", "", limits)
 			for _, err := range []error{lsErr, cloneErr, fetchErr} {
 				if err == nil {

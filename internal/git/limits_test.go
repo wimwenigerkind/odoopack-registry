@@ -148,10 +148,11 @@ func TestCloneAndZipWithoutCheckout(t *testing.T) {
 		t.Fatal(err)
 	}
 	url, env := serveRepo(t, dir)
+	sha := revParse(t, dir, "HEAD")
 
-	for _, ref := range []string{"main", "17.0.1.0.0"} {
+	for _, ref := range []string{"refs/heads/main", "refs/tags/17.0.1.0.0"} {
 		t.Run(ref, func(t *testing.T) {
-			res, err := CloneAndZip(context.Background(), url, env, ref, "acme_addon", "acme_addon", testLimits)
+			res, err := CloneAndZip(context.Background(), url, env, ref, sha, "acme_addon", "acme_addon", testLimits)
 			if err != nil {
 				t.Fatal(err)
 			}

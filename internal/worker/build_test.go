@@ -2,6 +2,7 @@ package worker
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"testing"
 
@@ -84,5 +85,45 @@ func TestPlanVersionsKeepsTheNewestRefs(t *testing.T) {
 		"dev-feature-02", "dev-feature-03", "dev-feature-04", "dev-feature-05", "dev-feature-06"}
 	if !slices.Equal(branches, wantBranches) {
 		t.Errorf("kept branches %v, want %v", branches, wantBranches)
+	}
+}
+
+// Two tags of one version build once, from the same tag whatever order
+// ls-remote lists them in.
+func TestPlanVersionsSkipsDuplicateTags(t *testing.T) {
+	for _, tc := range []struct {
+		names []string
+		want  string
+	}{
+		{[]string{"v19.0.1.0.0", "19.0.1.0.0"}, "19.0.1.0.0"},
+		{[]string{"19.0.1.0.0", "v19.0.1.0.0"}, "19.0.1.0.0"},
+		{[]string{"v19.0.1.0.0", "V19.0.1.0.0"}, "V19.0.1.0.0"},
+		{[]string{"V19.0.1.0.0", "v19.0.1.0.0", "19.0.1.0.0"}, "19.0.1.0.0"},
+	} {
+		var refs []git.Ref
+		for _, n := range tc.names {
+			refs = append(refs, git.Ref{Type: git.RefTag, Name: n, SHA: n})
+		}
+		desired, skipped := planVersions(refs, "main", 50, 10)
+		if len(desired) != 1 || desired[0].Ref.Name != tc.want || desired[0].Ref.SHA != tc.want || len(skipped) != 0 {
+			t.Errorf("%v: desired %+v, skipped %+v, want only %s", tc.names, desired, skipped, tc.want)
+		}
+	}
+}
+
+// A branch and a tag of one name are two versions, each at its own commit.
+func TestPlanVersionsKeepsBranchAndTagOfOneName(t *testing.T) {
+	refs := []git.Ref{
+		{Type: git.RefBranch, Name: "19.0.1.0.0", SHA: "branch"},
+		{Type: git.RefTag, Name: "19.0.1.0.0", SHA: "tag"},
+	}
+	desired, _ := planVersions(refs, "main", 50, 10)
+	got := map[string]string{}
+	for _, d := range desired {
+		got[d.Version] = d.Ref.FullName() + "@" + d.Ref.SHA
+	}
+	want := map[string]string{"19.0.1.0.0": "refs/tags/19.0.1.0.0@tag", "dev-19.0.1.0.0": "refs/heads/19.0.1.0.0@branch"}
+	if !maps.Equal(got, want) {
+		t.Errorf("planned %v, want %v", got, want)
 	}
 }

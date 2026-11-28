@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -27,62 +28,29 @@ type ArchiveResult struct {
 	Manifest    *odoomanifest.Manifest
 }
 
-func CloneAndZip(ctx context.Context, url string, env []string, ref, rootDir, subpath string, limits SizeLimits) (ArchiveResult, error) {
-	tmp, err := os.MkdirTemp("", "odoopack-build-*")
-	if err != nil {
-		return ArchiveResult{}, err
-	}
-	defer func() { _ = os.RemoveAll(tmp) }()
-
-	src := filepath.Join(tmp, "src")
-	if err := checkRemote(ctx, url); err != nil {
-		return ArchiveResult{}, err
-	}
-	// Without a worktree the clone holds only compressed objects, so a small
-	// pack cannot expand on disk at checkout; archive and readBlob read the
-	// object database anyway.
-	cloneCtx, cloneDone := watchSize(ctx, tmp, limits.Clone)
-	err = runGit(cloneCtx, "", env, "clone", "--depth", "1", "--branch", ref, "--single-branch", "--no-checkout", url, src)
-	if sizeErr := cloneDone(); sizeErr != nil {
-		err = sizeErr
-	}
-	if err != nil {
-		return ArchiveResult{}, fmt.Errorf("git clone %s@%s: %w", url, ref, err)
-	}
-
-	treeish := ref
-	if cleaned := strings.Trim(subpath, "/"); cleaned != "" {
-		treeish = ref + ":" + cleaned
-	}
-
-	outName, size, err := writeArchive(ctx, src, rootDir, treeish, limits.Zip)
-	if err != nil {
-		return ArchiveResult{}, err
-	}
-	keep := false
-	defer func() {
-		if !keep {
-			_ = os.Remove(outName)
-		}
-	}()
-
-	hash, err := sha256File(outName)
-	if err != nil {
-		return ArchiveResult{}, err
-	}
-
-	keep = true
-	return ArchiveResult{
-		ZipPath:     outName,
-		ContentHash: hash,
-		SizeBytes:   size,
-		Readme:      readReadme(ctx, src, ref, subpath),
-		Manifest:    readManifest(ctx, src, ref, subpath),
-	}, nil
+// CloneAndZip archives sha, the commit ls-remote listed for ref, a full ref
+// name such as refs/heads/main. It fetches the commit itself, so a push after
+// the listing cannot change what is archived. A server that refuses to send an
+// unadvertised commit gets the ref instead, and the build fails if the ref no
+// longer points at sha.
+func CloneAndZip(ctx context.Context, url string, env []string, ref, sha, rootDir, subpath string, limits SizeLimits) (ArchiveResult, error) {
+	return cloneAndZip(ctx, "odoopack-build-*", url, sha, rootDir, subpath, limits, func(ctx context.Context, src string) error {
+		return fetchListed(ctx, src, env, url, ref, sha)
+	})
 }
 
 func CloneAndZipAtSHA(ctx context.Context, url string, env []string, sha, rootDir, subpath string, limits SizeLimits) (ArchiveResult, error) {
-	tmp, err := os.MkdirTemp("", "odoopack-pinned-*")
+	return cloneAndZip(ctx, "odoopack-pinned-*", url, sha, rootDir, subpath, limits, func(ctx context.Context, src string) error {
+		return fetchSHA(ctx, src, env, url, sha)
+	})
+}
+
+// cloneAndZip fetches sha into an empty repository with fetch and archives it.
+// Without a worktree the repository holds only compressed objects, so a small
+// pack cannot expand on disk at checkout; archive and readBlob read the object
+// database anyway.
+func cloneAndZip(ctx context.Context, pattern, url, sha, rootDir, subpath string, limits SizeLimits, fetch func(ctx context.Context, src string) error) (ArchiveResult, error) {
+	tmp, err := os.MkdirTemp("", pattern)
 	if err != nil {
 		return ArchiveResult{}, err
 	}
@@ -102,7 +70,7 @@ func CloneAndZipAtSHA(ctx context.Context, url string, env []string, sha, rootDi
 		return ArchiveResult{}, err
 	}
 	fetchCtx, fetchDone := watchSize(ctx, tmp, limits.Clone)
-	err = fetchSHA(fetchCtx, src, env, url, sha)
+	err = fetch(fetchCtx, src)
 	if sizeErr := fetchDone(); sizeErr != nil {
 		err = fmt.Errorf("git fetch %s: %w", sha, sizeErr)
 	}
@@ -139,6 +107,33 @@ func CloneAndZipAtSHA(ctx context.Context, url string, env []string, sha, rootDi
 		Readme:      readReadme(ctx, src, sha, subpath),
 		Manifest:    readManifest(ctx, src, sha, subpath),
 	}, nil
+}
+
+// ErrRefMoved is a ref that points at another commit than the listing said.
+var ErrRefMoved = errors.New("ref moved since it was listed")
+
+func fetchListed(ctx context.Context, src string, env []string, url, ref, sha string) error {
+	err := runGit(ctx, src, env, "fetch", "-q", "--depth", "1", "origin", sha)
+	if err == nil {
+		return nil
+	}
+	if ctx.Err() != nil {
+		return fmt.Errorf("git fetch %s: %w", sha, err)
+	}
+	if err := checkRemote(ctx, url); err != nil {
+		return err
+	}
+	if err := runGit(ctx, src, env, "fetch", "-q", "--depth", "1", "origin", ref); err != nil {
+		return fmt.Errorf("git fetch %s: %w", ref, err)
+	}
+	out, err := outputGit(ctx, src, nil, "rev-parse", "FETCH_HEAD^{commit}")
+	if err != nil {
+		return fmt.Errorf("git rev-parse %s: %w", ref, err)
+	}
+	if got := strings.TrimSpace(string(out)); got != sha {
+		return fmt.Errorf("%w: %s is at %s, listed at %s", ErrRefMoved, ref, got, sha)
+	}
+	return nil
 }
 
 func fetchSHA(ctx context.Context, src string, env []string, url, sha string) error {
