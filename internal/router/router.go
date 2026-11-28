@@ -69,7 +69,7 @@ func New(d Deps) (*gin.Engine, error) {
 	registry := handler.NewRegistryHandler(addonRepo, groupRepo, userRepo, integrationRepo, d.Auth, d.Storage, d.Mode, d.BaseURL, git.SizeLimits{Clone: d.Limits.CloneMaxSize, Zip: d.Limits.ZipMaxSize})
 	authH := handler.NewAuthHandler(d.Auth, d.States, d.Sessions, userRepo, groupRepo, integrationRepo, d.CookieSecure)
 	groups := handler.NewGroupHandler(groupRepo, userRepo, addonRepo)
-	users := handler.NewUserHandler(userRepo, groupRepo)
+	users := handler.NewUserHandler(userRepo, groupRepo, d.Sessions)
 	tokens := handler.NewTokenHandler(tokenRepo)
 	serviceAccounts := handler.NewServiceAccountHandler(serviceAccountRepo, groupRepo, tokenRepo)
 	integrations := handler.NewIntegrationHandler(d.Auth, d.States, integrationRepo, d.CookieSecure)
@@ -96,9 +96,9 @@ func New(d Deps) (*gin.Engine, error) {
 		return nil, err
 	}
 
-	requireAuth := middleware.RequireAuth(d.Sessions)
+	requireAuth := middleware.RequireAuth(d.Sessions, userRepo)
 	requireAdmin := middleware.RequireAdmin(d.Sessions, userRepo)
-	optionalAuth := middleware.OptionalAuth(d.Sessions)
+	optionalAuth := middleware.OptionalAuth(d.Sessions, userRepo)
 	registryAuth := middleware.RegistryAuth(tokenRepo, d.Mode, d.BaseURL, now)
 	webhookAuth := middleware.RequireToken(tokenRepo, d.BaseURL, apitoken.ScopeAddonsSync, now)
 	sameOrigin := middleware.SameOrigin(append([]string{d.BaseURL}, d.Origins...))
@@ -137,6 +137,8 @@ func New(d Deps) (*gin.Engine, error) {
 	if d.Mode == config.ModePrivate {
 		api.GET("/users", requireAdmin, users.List)
 		api.PATCH("/users/:id", requireAdmin, users.Update)
+		api.POST("/users/:id/disable", requireAdmin, users.Disable)
+		api.POST("/users/:id/enable", requireAdmin, users.Enable)
 
 		api.POST("/groups", requireAdmin, groups.Create)
 		api.GET("/groups", requireAdmin, groups.List)
@@ -155,6 +157,8 @@ func New(d Deps) (*gin.Engine, error) {
 		api.GET("/service-accounts", requireAdmin, serviceAccounts.ListAll)
 		api.GET("/service-accounts/:id", requireAdmin, serviceAccounts.Get)
 		api.DELETE("/service-accounts/:id", requireAdmin, serviceAccounts.Delete)
+		api.POST("/service-accounts/:id/suspend", requireAdmin, serviceAccounts.Suspend)
+		api.POST("/service-accounts/:id/resume", requireAdmin, serviceAccounts.Resume)
 		api.POST("/service-accounts/:id/tokens", requireAdmin, serviceAccounts.CreateToken)
 		api.GET("/service-accounts/:id/tokens", requireAdmin, serviceAccounts.ListTokens)
 		api.DELETE("/service-accounts/:id/tokens/:token_id", requireAdmin, serviceAccounts.DeleteToken)

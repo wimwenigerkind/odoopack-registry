@@ -27,6 +27,7 @@ const (
 var (
 	errRegistrationDisabled = errors.New("registration disabled")
 	errEmailNotVerified     = errors.New("email not verified")
+	errUserDisabled         = errors.New("user disabled")
 )
 
 type AuthHandler struct {
@@ -212,6 +213,9 @@ func (h *AuthHandler) Callback(c *gin.Context) {
 			c.Error(problem.New(problem.Forbidden, "registration via this provider is disabled"))
 		case errors.Is(err, errEmailNotVerified):
 			c.Error(problem.New(problem.Forbidden, "email not verified by provider"))
+		case errors.Is(err, errUserDisabled):
+			slog.Info("auth callback: disabled user refused", "provider", providerName, "user", user.ID)
+			c.Error(problem.New(problem.Forbidden, "this account is disabled"))
 		default:
 			c.Error(internal(fmt.Errorf("find or create user: %w", err)))
 		}
@@ -265,6 +269,9 @@ func sanitizeReturnTo(p string) string {
 
 func (h *AuthHandler) findOrCreateUser(provider auth.LoginProvider, subject, email string, emailVerified bool) (*models.User, error) {
 	user, err := h.users.GetByIdentity(provider.Name(), subject)
+	if err == nil && user.DisabledAt != nil {
+		return user, errUserDisabled
+	}
 	if err == nil {
 		return user, nil
 	}
@@ -374,6 +381,16 @@ func (h *AuthHandler) completeLink(c *gin.Context, providerName, code string, fs
 	userID, err := uuid.Parse(fs.UserID)
 	if err != nil || userID == uuid.Nil {
 		c.Error(problem.New(problem.Unauthorized, "missing user in state"))
+		return
+	}
+
+	standing, err := h.users.Standing(userID)
+	if err != nil && !errors.Is(err, repository.ErrNotFound) {
+		c.Error(internal(fmt.Errorf("lookup user: %w", err)))
+		return
+	}
+	if err != nil || standing.Disabled {
+		c.Error(problem.New(problem.Unauthorized, "not authenticated"))
 		return
 	}
 

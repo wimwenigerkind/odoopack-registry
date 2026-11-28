@@ -16,10 +16,6 @@ import (
 
 type downSessions struct{}
 
-func (downSessions) DeleteUser(uuid.UUID) error {
-	return fmt.Errorf("%w: connection refused", auth.ErrStoreUnavailable)
-}
-
 func (downSessions) Create(uuid.UUID, time.Duration, string, string) (auth.Session, error) {
 	return auth.Session{}, fmt.Errorf("%w: connection refused", auth.ErrStoreUnavailable)
 }
@@ -32,12 +28,16 @@ func (downSessions) Delete(string) error {
 	return fmt.Errorf("%w: connection refused", auth.ErrStoreUnavailable)
 }
 
+func (downSessions) DeleteUser(uuid.UUID) error {
+	return fmt.Errorf("%w: connection refused", auth.ErrStoreUnavailable)
+}
+
 func (downSessions) Stop() {}
 
 func TestReadyWithoutSessionStore(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	r.GET("/api/v1/me", middleware.RequireAuth(downSessions{}), func(c *gin.Context) { c.Status(http.StatusOK) })
+	r.GET("/api/v1/me", middleware.RequireAuth(downSessions{}, nil), func(c *gin.Context) { c.Status(http.StatusOK) })
 	registerHealth(r, func(context.Context) error { return nil })
 
 	for _, tc := range []struct {

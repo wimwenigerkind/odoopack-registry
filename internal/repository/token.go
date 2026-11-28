@@ -40,6 +40,23 @@ func (r *APITokenRepository) GetByHash(hash string) (*models.APIToken, error) {
 	return &token, nil
 }
 
+// GetActiveByHash is GetByHash without the tokens of disabled users and
+// suspended service accounts.
+func (r *APITokenRepository) GetActiveByHash(hash string) (*models.APIToken, error) {
+	var token models.APIToken
+	err := r.db.Where("token_hash = ?", hash).
+		Where("NOT EXISTS (SELECT 1 FROM users u WHERE u.id = api_tokens.user_id AND u.disabled_at IS NOT NULL)").
+		Where("NOT EXISTS (SELECT 1 FROM service_accounts sa WHERE sa.id = api_tokens.service_account_id AND sa.suspended_at IS NOT NULL)").
+		First(&token).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &token, nil
+}
+
 // ListByServiceAccount leaves out the workload identity tokens: nobody manages
 // them by hand, and a busy CI would bury the others.
 func (r *APITokenRepository) ListByServiceAccount(serviceAccountID uuid.UUID) ([]models.APIToken, error) {

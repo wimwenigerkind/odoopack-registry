@@ -46,6 +46,26 @@ func (r *ServiceAccountRepository) GetByID(id uuid.UUID) (*models.ServiceAccount
 	return &account, nil
 }
 
+// Suspend keeps the first time when the account is suspended already.
+func (r *ServiceAccountRepository) Suspend(id uuid.UUID, at time.Time) error {
+	return r.setSuspended(id, gorm.Expr("COALESCE(suspended_at, ?)", at))
+}
+
+func (r *ServiceAccountRepository) Resume(id uuid.UUID) error {
+	return r.setSuspended(id, nil)
+}
+
+func (r *ServiceAccountRepository) setSuspended(id uuid.UUID, value any) error {
+	res := r.db.Model(&models.ServiceAccount{}).Where("id = ?", id).Update("suspended_at", value)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // GroupServiceAccount is a service account as the page of a group lists it.
 type GroupServiceAccount struct {
 	models.ServiceAccount

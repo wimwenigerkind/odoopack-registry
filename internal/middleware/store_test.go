@@ -18,10 +18,6 @@ import (
 // downSessions behaves like a session store whose Redis is unreachable.
 type downSessions struct{ gets int }
 
-func (s *downSessions) DeleteUser(uuid.UUID) error {
-	return fmt.Errorf("%w: connection refused", auth.ErrStoreUnavailable)
-}
-
 func (s *downSessions) Create(uuid.UUID, time.Duration, string, string) (auth.Session, error) {
 	return auth.Session{}, fmt.Errorf("%w: connection refused", auth.ErrStoreUnavailable)
 }
@@ -32,6 +28,10 @@ func (s *downSessions) Get(string) (auth.Session, error) {
 }
 
 func (s *downSessions) Delete(string) error {
+	return fmt.Errorf("%w: connection refused", auth.ErrStoreUnavailable)
+}
+
+func (s *downSessions) DeleteUser(uuid.UUID) error {
 	return fmt.Errorf("%w: connection refused", auth.ErrStoreUnavailable)
 }
 
@@ -61,7 +61,7 @@ func TestStoreDownRegistryStaysAnonymous(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	sessions := &downSessions{}
 	r := gin.New()
-	r.GET("/registry/v1/addons/*name", OptionalAuth(sessions), RegistryAuth(&fakeTokens{}, "public", "https://registry.example.com", time.Now), whoami)
+	r.GET("/registry/v1/addons/*name", OptionalAuth(sessions, nil), RegistryAuth(&fakeTokens{}, "public", "https://registry.example.com", time.Now), whoami)
 
 	w := serve(r, withSessionCookie(httptest.NewRequest(http.MethodGet, "/registry/v1/addons/acme_base.json", nil)))
 	if w.Code != http.StatusOK || w.Body.String() != "anonymous" {
@@ -79,7 +79,7 @@ func TestStoreDownBearerTokenStillWorks(t *testing.T) {
 		apitoken.Hash("odp_acme"): {Base: models.Base{ID: uuid.New()}, UserID: &userID, Scopes: []string{apitoken.ScopeAddonsRead}},
 	}}
 	r := gin.New()
-	r.GET("/registry/v1/addons/*name", OptionalAuth(&downSessions{}), RegistryAuth(tokens, "public", "https://registry.example.com", time.Now), whoami)
+	r.GET("/registry/v1/addons/*name", OptionalAuth(&downSessions{}, nil), RegistryAuth(tokens, "public", "https://registry.example.com", time.Now), whoami)
 
 	req := withSessionCookie(httptest.NewRequest(http.MethodGet, "/registry/v1/addons/acme_base.json", nil))
 	req.Header.Set("Authorization", "Bearer odp_acme")
@@ -92,7 +92,7 @@ func TestStoreDownBearerTokenStillWorks(t *testing.T) {
 func TestStoreDownRequireAuth(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	r.GET("/api/v1/me", RequireAuth(&downSessions{}), whoami)
+	r.GET("/api/v1/me", RequireAuth(&downSessions{}, nil), whoami)
 
 	w := serve(r, withSessionCookie(httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)))
 	if w.Code != http.StatusServiceUnavailable {

@@ -22,9 +22,11 @@ func TestRequireAdmin(t *testing.T) {
 	if err := database.Migrate(t.Context(), db, nil); err != nil {
 		t.Fatal(err)
 	}
+	disabledAt := time.Now()
 	admin := models.User{Username: "acme-admin", Email: "admin@acme.example", IsAdmin: true}
 	member := models.User{Username: "acme-member", Email: "member@acme.example"}
-	for _, u := range []*models.User{&admin, &member} {
+	disabled := models.User{Username: "acme-gone", Email: "gone@acme.example", IsAdmin: true, DisabledAt: &disabledAt}
+	for _, u := range []*models.User{&admin, &member, &disabled} {
 		if err := db.Create(u).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -50,6 +52,9 @@ func TestRequireAdmin(t *testing.T) {
 	}
 	if got := call(member); got != http.StatusForbidden {
 		t.Errorf("member: status = %d, want 403", got)
+	}
+	if got := call(disabled); got != http.StatusUnauthorized {
+		t.Errorf("disabled admin: status = %d, want 401", got)
 	}
 	if err := db.Exec("DROP TABLE users CASCADE").Error; err != nil {
 		t.Fatal(err)

@@ -166,6 +166,10 @@ func (h *WorkloadIdentityHandler) exchange(c *gin.Context) {
 		c.Error(internal(err))
 		return
 	}
+	if sa.SuspendedAt != nil {
+		refuse("the service account is suspended")
+		return
+	}
 	bindings, err := h.bindings.ListByProvider(sa.ID, provider)
 	if err != nil {
 		c.Error(internal(err))

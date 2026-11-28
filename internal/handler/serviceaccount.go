@@ -141,6 +141,34 @@ func (h *ServiceAccountHandler) Delete(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// Suspend refuses every token of the account at once, including the workload
+// identity tokens of running CI jobs, and the exchange for new ones.
+func (h *ServiceAccountHandler) Suspend(c *gin.Context) {
+	id, err := pathID(c, "id")
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	if err := lookup(h.accounts.Suspend(id, time.Now()), "service account not found"); err != nil {
+		c.Error(err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+func (h *ServiceAccountHandler) Resume(c *gin.Context) {
+	id, err := pathID(c, "id")
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	if err := lookup(h.accounts.Resume(id), "service account not found"); err != nil {
+		c.Error(err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
 func (h *ServiceAccountHandler) CreateToken(c *gin.Context) {
 	id, err := h.account(c)
 	if err != nil {

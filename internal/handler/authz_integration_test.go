@@ -45,7 +45,7 @@ func TestAdminLookedUpOncePerRequest(t *testing.T) {
 	}
 	users := repository.NewUserRepository(db)
 	r := gin.New()
-	r.GET("/", middleware.RequireAuth(sessions), func(c *gin.Context) {
+	r.GET("/", middleware.RequireAuth(sessions, users), func(c *gin.Context) {
 		for range 3 {
 			if admin, err := currentUserIsAdmin(c, users); err != nil || !admin {
 				t.Errorf("admin = %v, %v", admin, err)

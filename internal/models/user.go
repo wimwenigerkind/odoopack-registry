@@ -1,12 +1,17 @@
 package models
 
-import "github.com/google/uuid"
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
 
 type User struct {
 	Base
 	Username     string     `json:"username"`
 	Email        string     `gorm:"index" json:"email,omitempty"`
 	IsAdmin      bool       `gorm:"not null;default:false" json:"is_admin"`
+	DisabledAt   *time.Time `json:"disabled_at,omitempty"`
 	Identities   []Identity `json:"identities,omitempty"`
 	GravatarHash string     `gorm:"-" json:"gravatar_hash,omitempty"`
 }

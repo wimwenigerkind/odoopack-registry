@@ -57,7 +57,7 @@ func TestAdminManagesForeignRepo(t *testing.T) {
 	h := NewRepoHandler(repos, repository.NewAddonRepository(db), repository.NewGroupRepository(db), users, repository.NewIntegrationRepository(db, nil), "private")
 	r := gin.New()
 	r.Use(problem.Handler(slog.New(slog.DiscardHandler)))
-	requireAuth := middleware.RequireAuth(sessions)
+	requireAuth := middleware.RequireAuth(sessions, users)
 	r.PATCH("/repos/:id", requireAuth, h.Update)
 	r.DELETE("/repos/:id", requireAuth, h.Delete)
 	call := func(method, body string) *httptest.ResponseRecorder {
@@ -136,11 +136,12 @@ func TestRepoListsAddonVersions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	users := repository.NewUserRepository(db)
 	h := NewRepoHandler(repository.NewRepoRepository(db), repository.NewAddonRepository(db), repository.NewGroupRepository(db),
-		repository.NewUserRepository(db), repository.NewIntegrationRepository(db, nil), "private")
+		users, repository.NewIntegrationRepository(db, nil), "private")
 	r := gin.New()
 	r.Use(problem.Handler(slog.New(slog.DiscardHandler)))
-	r.GET("/repos/:id", middleware.RequireAuth(sessions), h.Get)
+	r.GET("/repos/:id", middleware.RequireAuth(sessions, users), h.Get)
 	req := httptest.NewRequest(http.MethodGet, "/repos/"+repo.ID.String(), nil)
 	req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: sess.ID})
 	w := httptest.NewRecorder()

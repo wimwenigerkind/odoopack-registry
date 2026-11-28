@@ -22,7 +22,7 @@ type fakeTokens struct {
 	err     error
 }
 
-func (f *fakeTokens) GetByHash(hash string) (*models.APIToken, error) {
+func (f *fakeTokens) GetActiveByHash(hash string) (*models.APIToken, error) {
 	if f.err != nil {
 		return nil, f.err
 	}

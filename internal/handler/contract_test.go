@@ -172,7 +172,7 @@ type contractTokens struct {
 	err   error
 }
 
-func (f contractTokens) GetByHash(string) (*models.APIToken, error) {
+func (f contractTokens) GetActiveByHash(string) (*models.APIToken, error) {
 	if f.err != nil {
 		return nil, f.err
 	}

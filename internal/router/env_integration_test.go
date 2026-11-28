@@ -43,6 +43,12 @@ func newEnv(t *testing.T, mode config.Mode) *env {
 // newEnvWith turns workload identity on with verifier.
 func newEnvWith(t *testing.T, mode config.Mode, verifier *workload.Verifier) *env {
 	t.Helper()
+	return newEnvDeps(t, mode, func(d *Deps) { d.WorkloadIdentity = verifier })
+}
+
+// newEnvDeps lets change adjust the dependencies before the engine is built.
+func newEnvDeps(t *testing.T, mode config.Mode, change func(*Deps)) *env {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 	db := testdb.Open(t, database.Open)
 	if err := database.Migrate(t.Context(), db, nil); err != nil {
@@ -56,19 +62,20 @@ func newEnvWith(t *testing.T, mode config.Mode, verifier *workload.Verifier) *en
 	t.Cleanup(sessions.Stop)
 	t.Cleanup(states.Stop)
 	e := &env{t: t, db: db, sessions: sessions, states: states}
-	engine, err := New(Deps{
-		DB:               db,
-		Storage:          store,
-		Auth:             auth.NewRegistry(nil),
-		States:           states,
-		Sessions:         sessions,
-		Limits:           config.Limits{SyncInterval: time.Minute},
-		Mode:             mode,
-		BaseURL:          testBaseURL,
-		Log:              slog.New(slog.DiscardHandler),
-		Now:              e.now,
-		WorkloadIdentity: verifier,
-	})
+	d := Deps{
+		DB:       db,
+		Storage:  store,
+		Auth:     auth.NewRegistry(nil),
+		States:   states,
+		Sessions: sessions,
+		Limits:   config.Limits{SyncInterval: time.Minute},
+		Mode:     mode,
+		BaseURL:  testBaseURL,
+		Log:      slog.New(slog.DiscardHandler),
+		Now:      e.now,
+	}
+	change(&d)
+	engine, err := New(d)
 	if err != nil {
 		t.Fatal(err)
 	}

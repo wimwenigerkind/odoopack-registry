@@ -18,7 +18,10 @@ import (
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
 )
 
-const contextKeyPrincipal = "auth.principal"
+const (
+	contextKeyPrincipal = "auth.principal"
+	contextKeyAdmin     = "auth.admin"
+)
 
 type PrincipalKind string
 
@@ -56,45 +59,61 @@ func CurrentPrincipal(c *gin.Context) (Principal, bool) {
 	return p, ok
 }
 
+// KnownAdmin is the admin role that session authentication read already; ok
+// is false when the request has no session.
+func KnownAdmin(c *gin.Context) (admin, ok bool) {
+	raw, ok := c.Get(contextKeyAdmin)
+	if !ok {
+		return false, false
+	}
+	admin, ok = raw.(bool)
+	return admin, ok
+}
+
 func RequireAdmin(sessions auth.SessionStore, users *repository.UserRepository) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		userID, ok := sessionUser(c, sessions)
-		if !ok {
-			return
-		}
-		admin, err := users.IsAdmin(userID)
-		if err != nil && !errors.Is(err, repository.ErrNotFound) {
-			slog.Error("admin lookup failed", "error", err)
-			problem.Abort(c, problem.InternalError, "internal error")
-			return
-		}
-		if !admin {
+		standing, ok := sessionUser(c, sessions, users)
+		if ok && !standing.Admin {
 			problem.Abort(c, problem.Forbidden, "admin required")
 		}
 	}
 }
 
-func RequireAuth(sessions auth.SessionStore) gin.HandlerFunc {
+func RequireAuth(sessions auth.SessionStore, users *repository.UserRepository) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		sessionUser(c, sessions)
+		sessionUser(c, sessions, users)
 	}
 }
 
-func sessionUser(c *gin.Context, sessions auth.SessionStore) (uuid.UUID, bool) {
+// sessionUser refuses the session of a deleted or disabled user. Disabling
+// deletes the user's sessions, but a sign in that was under way may have
+// created one since.
+func sessionUser(c *gin.Context, sessions auth.SessionStore, users *repository.UserRepository) (repository.Standing, bool) {
 	sess, ok, err := loadSession(c, sessions)
 	if err != nil {
 		abortStoreUnavailable(c)
-		return uuid.Nil, false
+		return repository.Standing{}, false
 	}
 	if !ok || sess.UserID == uuid.Nil {
 		problem.Abort(c, problem.Unauthorized, "not authenticated")
-		return uuid.Nil, false
+		return repository.Standing{}, false
+	}
+	standing, err := users.Standing(sess.UserID)
+	if err != nil && !errors.Is(err, repository.ErrNotFound) {
+		slog.Error("user lookup failed", "error", err)
+		problem.Abort(c, problem.InternalError, "internal error")
+		return repository.Standing{}, false
+	}
+	if err != nil || standing.Disabled {
+		problem.Abort(c, problem.Unauthorized, "not authenticated")
+		return repository.Standing{}, false
 	}
 	setPrincipal(c, Principal{Kind: PrincipalUser, ID: sess.UserID, Session: true})
-	return sess.UserID, true
+	c.Set(contextKeyAdmin, standing.Admin)
+	return standing, true
 }
 
-func OptionalAuth(sessions auth.SessionStore) gin.HandlerFunc {
+func OptionalAuth(sessions auth.SessionStore, users *repository.UserRepository) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		sess, ok, err := loadSession(c, sessions)
 		if err != nil {
@@ -102,15 +121,24 @@ func OptionalAuth(sessions auth.SessionStore) gin.HandlerFunc {
 			slog.Debug("session store unavailable, continuing anonymously", "err", err)
 		}
 		if ok && sess.UserID != uuid.Nil {
-			setPrincipal(c, Principal{Kind: PrincipalUser, ID: sess.UserID, Session: true})
+			standing, err := users.Standing(sess.UserID)
+			switch {
+			case err == nil && !standing.Disabled:
+				setPrincipal(c, Principal{Kind: PrincipalUser, ID: sess.UserID, Session: true})
+				c.Set(contextKeyAdmin, standing.Admin)
+			case err != nil && !errors.Is(err, repository.ErrNotFound):
+				slog.Error("user lookup failed, continuing anonymously", "error", err)
+			}
 		}
 		c.Next()
 	}
 }
 
-// TokenStore is the part of the token repository that bearer authentication needs.
+// TokenStore is the part of the token repository that bearer authentication
+// needs. GetActiveByHash leaves out the tokens of disabled users and suspended
+// service accounts.
 type TokenStore interface {
-	GetByHash(hash string) (*models.APIToken, error)
+	GetActiveByHash(hash string) (*models.APIToken, error)
 	TouchLastUsed(id uuid.UUID, now time.Time) error
 }
 
@@ -176,7 +204,7 @@ func bearerToken(header string, tokens TokenStore, now time.Time) (Principal, er
 	if plain == "" {
 		return Principal{}, errInvalidToken
 	}
-	tok, err := tokens.GetByHash(apitoken.Hash(plain))
+	tok, err := tokens.GetActiveByHash(apitoken.Hash(plain))
 	if errors.Is(err, repository.ErrNotFound) {
 		return Principal{}, errInvalidToken
 	}

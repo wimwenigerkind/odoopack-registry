@@ -59,7 +59,7 @@ func TestAddonErrors(t *testing.T) {
 	problem.UseJSONFieldNames()
 	r := gin.New()
 	r.Use(problem.Handler(slog.New(slog.DiscardHandler)))
-	requireAuth := middleware.RequireAuth(sessions)
+	requireAuth := middleware.RequireAuth(sessions, users)
 	r.POST("/addons", requireAuth, h.Register)
 	r.GET("/addons/:id", requireAuth, h.Get)
 	r.PATCH("/addons/:id", requireAuth, h.Update)

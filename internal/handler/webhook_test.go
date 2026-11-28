@@ -18,7 +18,7 @@ import (
 
 type fakeTokens map[string]models.APIToken
 
-func (f fakeTokens) GetByHash(hash string) (*models.APIToken, error) {
+func (f fakeTokens) GetActiveByHash(hash string) (*models.APIToken, error) {
 	tok, ok := f[hash]
 	if !ok {
 		return nil, nil

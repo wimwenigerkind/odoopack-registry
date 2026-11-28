@@ -50,7 +50,7 @@ func TestUserAdminRole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := NewUserHandler(users, groups)
+	h := NewUserHandler(users, groups, sessions)
 	r := gin.New()
 	r.Use(problem.Handler(slog.New(slog.DiscardHandler)))
 	requireAdmin := middleware.RequireAdmin(sessions, users)

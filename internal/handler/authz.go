@@ -70,6 +70,11 @@ func currentUserIsAdmin(c *gin.Context, users *repository.UserRepository) (bool,
 	if admin, ok := c.Get(contextKeyAdmin); ok {
 		return admin.(bool), nil
 	}
+	if p, ok := middleware.CurrentPrincipal(c); ok && p.Kind == middleware.PrincipalUser && p.Session {
+		if admin, ok := middleware.KnownAdmin(c); ok {
+			return admin, nil
+		}
+	}
 	uid, ok := middleware.CurrentUserID(c)
 	if !ok {
 		return false, nil
