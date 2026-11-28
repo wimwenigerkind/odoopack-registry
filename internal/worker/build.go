@@ -28,6 +28,7 @@ import (
 type Consumer struct {
 	db              *gorm.DB
 	versionRepo     *repository.AddonVersionRepository
+	builds          *repository.BuildRepository
 	integrationRepo *repository.IntegrationRepository
 	authRegistry    *auth.Registry
 	storage         storage.Storage
@@ -51,6 +52,7 @@ func NewConsumer(db *gorm.DB, versionRepo *repository.AddonVersionRepository, in
 	c := &Consumer{
 		db:              db,
 		versionRepo:     versionRepo,
+		builds:          repository.NewBuildRepository(db),
 		integrationRepo: integrationRepo,
 		authRegistry:    authRegistry,
 		storage:         store,
@@ -384,6 +386,7 @@ func (c *Consumer) buildVersion(ctx context.Context, job models.SyncJob, remote 
 	}
 	defer func() { _ = os.Remove(archive.ZipPath) }()
 
+	digest := "sha256:" + archive.ContentHash
 	f, err := os.Open(archive.ZipPath)
 	if err != nil {
 		_ = c.versionRepo.FailBuild(av.ID, auth.RedactURLCredentials(err.Error()))
@@ -391,17 +394,33 @@ func (c *Consumer) buildVersion(ctx context.Context, job models.SyncJob, remote 
 	}
 	defer func() { _ = f.Close() }()
 
-	keyName := strings.ReplaceAll(d.Version+"-"+d.Ref.SHA, "/", "-")
+	// The digest in the key keeps a rebuild of the same commit with other
+	// content, such as after a rename, from overwriting the object a lockfile
+	// pinned.
+	keyName := strings.ReplaceAll(d.Version+"-"+d.Ref.SHA+"-"+archive.ContentHash, "/", "-")
 	key := fmt.Sprintf("packages/%s/%s.zip", job.AddonID, keyName)
 	if err := c.storage.Put(ctx, key, f, storage.PutOptions{ContentType: "application/zip"}); err != nil {
 		_ = c.versionRepo.FailBuild(av.ID, auth.RedactURLCredentials(err.Error()))
 		return err
 	}
+	// The build row comes before the version row, so every digest the
+	// metadata lists resolves.
+	if err := c.builds.Record(&models.Build{
+		AddonID:    job.AddonID,
+		Version:    d.Version,
+		CommitSHA:  d.Ref.SHA,
+		Digest:     digest,
+		StorageKey: key,
+		SizeBytes:  archive.SizeBytes,
+	}); err != nil {
+		_ = c.versionRepo.FailBuild(av.ID, "record build: "+err.Error())
+		return fmt.Errorf("record build: %w", err)
+	}
 
 	build := repository.Build{
 		RefValue:    d.Ref.SHA,
 		StorageKey:  key,
-		ContentHash: "sha256:" + archive.ContentHash,
+		ContentHash: digest,
 		SizeBytes:   archive.SizeBytes,
 	}
 	if m := archive.Manifest; m != nil {

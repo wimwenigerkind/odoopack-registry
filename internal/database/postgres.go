@@ -38,6 +38,7 @@ var schema = []any{
 	&models.Addon{},
 	&models.AddonVersion{},
 	&models.AddonVersionReadme{},
+	&models.Build{},
 	&models.SyncJob{},
 	&models.SyncTrigger{},
 	&models.Group{},
@@ -149,8 +150,14 @@ func migrate(db *gorm.DB, cipher *crypto.Cipher) error {
 		return fmt.Errorf("failed to dedupe sync jobs: %w", err)
 	}
 
+	newBuilds := !db.Migrator().HasTable(&models.Build{})
 	if err := db.AutoMigrate(schema...); err != nil {
 		return fmt.Errorf("failed to run migrations: %w", err)
+	}
+	if newBuilds {
+		if err := backfillBuilds(db); err != nil {
+			return fmt.Errorf("failed to backfill builds: %w", err)
+		}
 	}
 	if err := indexAddonModuleNames(db); err != nil {
 		return fmt.Errorf("failed to index addon module names: %w", err)

@@ -28,6 +28,7 @@ import (
 
 type RegistryHandler struct {
 	addons       *repository.AddonRepository
+	builds       *repository.BuildRepository
 	groups       *repository.GroupRepository
 	users        *repository.UserRepository
 	integrations *repository.IntegrationRepository
@@ -38,9 +39,10 @@ type RegistryHandler struct {
 	sizeLimits   git.SizeLimits
 }
 
-func NewRegistryHandler(addons *repository.AddonRepository, groups *repository.GroupRepository, users *repository.UserRepository, integrations *repository.IntegrationRepository, authRegistry *auth.Registry, store storage.Storage, mode config.Mode, baseURL string, sizeLimits git.SizeLimits) *RegistryHandler {
+func NewRegistryHandler(addons *repository.AddonRepository, builds *repository.BuildRepository, groups *repository.GroupRepository, users *repository.UserRepository, integrations *repository.IntegrationRepository, authRegistry *auth.Registry, store storage.Storage, mode config.Mode, baseURL string, sizeLimits git.SizeLimits) *RegistryHandler {
 	return &RegistryHandler{
 		addons:       addons,
+		builds:       builds,
 		groups:       groups,
 		users:        users,
 		integrations: integrations,
@@ -156,17 +158,17 @@ func (h *RegistryHandler) Zipball(c *gin.Context) {
 
 	// Only a full sha256 hex is a content hash; a shorter reference is a commit.
 	if want, err := digest.Parse("sha256:" + reference); err == nil {
-		for i := range addon.Versions {
-			av := &addon.Versions[i]
-			if av.Status != models.StatusReady {
-				continue
-			}
-			if got, err := digest.Parse(av.ContentHash); err != nil || got != want {
-				continue
-			}
-			if rc, err := h.storage.Get(context.Background(), av.StorageKey); err == nil {
-				streamZip(c, rc, addon.Name, av.Version, av.RefValue)
-				return
+		candidates, err := h.digestCandidates(addon, want)
+		if err != nil {
+			c.Error(internal(err))
+			return
+		}
+		if len(candidates) > 0 {
+			for _, b := range candidates {
+				if rc, err := h.storage.Get(context.Background(), b.StorageKey); err == nil {
+					streamZip(c, rc, addon.Name, b.Version, b.CommitSHA)
+					return
+				}
 			}
 			c.Error(problem.New(problem.NotFound, "artifact unavailable"))
 			return
@@ -187,13 +189,23 @@ func (h *RegistryHandler) Zipball(c *gin.Context) {
 		}
 	}
 
-	// TODO: store build packages in db.
-	// Until then, historical builds live only in storage, keyed by <version>-<sha>.zip.
-	// We probe every known version name of this addon in case one of them was built at
-	// this SHA at some point.
+	builds, err := h.builds.ListByCommit(addon.ID, reference)
+	if err != nil {
+		c.Error(internal(err))
+		return
+	}
+	for _, b := range builds {
+		if rc, err := h.storage.Get(context.Background(), b.StorageKey); err == nil {
+			streamZip(c, rc, addon.Name, b.Version, reference)
+			return
+		}
+	}
+
+	// Builds from before the builds table live only in storage, keyed by
+	// <version>-<sha>.zip, so every known version name of this addon is
+	// probed in case one of them was built at this SHA at some point.
 	for _, v := range addon.Versions {
-		key := packageStorageKey(addon.ID, v.Version, reference)
-		if rc, err := h.storage.Get(context.Background(), key); err == nil {
+		if rc, err := h.storage.Get(context.Background(), packageStorageKey(addon.ID, v.Version, reference)); err == nil {
 			streamZip(c, rc, addon.Name, v.Version, reference)
 			return
 		}
@@ -257,6 +269,26 @@ func (h *RegistryHandler) Zipball(c *gin.Context) {
 		return
 	}
 	streamZip(c, f, addon.Name, "pinned", reference)
+}
+
+// digestCandidates are the builds of addon with content want: the rows of the
+// builds table, then the current version rows, which cover a version that was
+// built before the table existed.
+func (h *RegistryHandler) digestCandidates(addon *models.Addon, want digest.Digest) ([]models.Build, error) {
+	candidates, err := h.builds.ListByDigest(addon.ID, want.String())
+	if err != nil {
+		return nil, err
+	}
+	for _, av := range addon.Versions {
+		if av.Status != models.StatusReady {
+			continue
+		}
+		if got, err := digest.Parse(av.ContentHash); err != nil || got != want {
+			continue
+		}
+		candidates = append(candidates, models.Build{Version: av.Version, CommitSHA: av.RefValue, StorageKey: av.StorageKey})
+	}
+	return candidates, nil
 }
 
 func expectedContentHash(versions []models.AddonVersion, reference string) string {

@@ -85,6 +85,9 @@ func (r *AddonRepository) Delete(id uuid.UUID) error {
 		if err := tx.Where("addon_id = ?", id).Delete(&models.AddonVersion{}).Error; err != nil {
 			return err
 		}
+		if err := tx.Where("addon_id = ?", id).Delete(&models.Build{}).Error; err != nil {
+			return err
+		}
 		res := tx.Where("id = ?", id).Delete(&models.Addon{})
 		if res.Error != nil {
 			return res.Error

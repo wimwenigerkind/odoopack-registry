@@ -71,7 +71,7 @@ func New(d Deps) (*gin.Engine, error) {
 	repos := handler.NewRepoHandler(repoRepo, addonRepo, groupRepo, userRepo, integrationRepo, webhookSecretRepo, d.Mode)
 	downloads := handler.NewDownloadHandler(addonRepo, versionRepo, groupRepo, userRepo, d.Storage, d.Mode)
 	triggers := handler.NewTriggerHandler(addonRepo, groupRepo, userRepo, syncTriggerRepo, queue, d.Limits.SyncInterval)
-	registry := handler.NewRegistryHandler(addonRepo, groupRepo, userRepo, integrationRepo, d.Auth, d.Storage, d.Mode, d.BaseURL, git.SizeLimits{Clone: d.Limits.CloneMaxSize, Zip: d.Limits.ZipMaxSize})
+	registry := handler.NewRegistryHandler(addonRepo, repository.NewBuildRepository(d.DB), groupRepo, userRepo, integrationRepo, d.Auth, d.Storage, d.Mode, d.BaseURL, git.SizeLimits{Clone: d.Limits.CloneMaxSize, Zip: d.Limits.ZipMaxSize})
 	authH := handler.NewAuthHandler(d.Auth, d.States, d.Sessions, userRepo, groupRepo, integrationRepo, d.CookieSecure)
 	groups := handler.NewGroupHandler(groupRepo, userRepo, addonRepo)
 	users := handler.NewUserHandler(userRepo, groupRepo, d.Sessions)
