@@ -71,6 +71,27 @@ export function useDeleteServiceAccount() {
   })
 }
 
+// The overview's key is a prefix of the detail's, so refresh covers both.
+export function useSuspendServiceAccount() {
+  const refresh = useRefreshServiceAccounts()
+  return useMutation<void, Error, string>({
+    meta: { successMessage: "Service account suspended" },
+    mutationFn: (id) =>
+      api<void>(`/api/v1/service-accounts/${id}/suspend`, { method: "POST" }),
+    onSuccess: () => refresh(),
+  })
+}
+
+export function useResumeServiceAccount() {
+  const refresh = useRefreshServiceAccounts()
+  return useMutation<void, Error, string>({
+    meta: { successMessage: "Service account resumed" },
+    mutationFn: (id) =>
+      api<void>(`/api/v1/service-accounts/${id}/resume`, { method: "POST" }),
+    onSuccess: () => refresh(),
+  })
+}
+
 export type GroupPlace = { groupID: string; serviceAccountID: string }
 
 export function useAddServiceAccountToGroup() {

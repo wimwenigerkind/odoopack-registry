@@ -6,6 +6,7 @@ export interface User {
   email?: string
   gravatar_hash?: string
   is_admin: boolean
+  disabled_at?: string | null
   identities?: Identity[]
 }
 
@@ -34,6 +35,7 @@ export interface ServiceAccount {
   created_at: string
   updated_at: string
   name: string
+  suspended_at?: string | null
 }
 
 export interface ServiceAccountSummary extends ServiceAccount {

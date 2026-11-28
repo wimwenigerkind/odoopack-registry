@@ -6,7 +6,7 @@ import { DataTable } from "@/components/data-table/data-table"
 import { DataTableColumnHeader } from "@/components/data-table/data-table-column-header"
 import type { Features } from "@/components/data-table/features"
 import { PageHeader } from "@/components/page-header"
-import { useSetAdmin, useUsers } from "@/hooks/admin/use-users"
+import { useDisableUser, useEnableUser, useSetAdmin, useUsers } from "@/hooks/admin/use-users"
 import { useMe } from "@/hooks/auth/use-me"
 import type { AdminUser } from "@/lib/types"
 
@@ -16,6 +16,8 @@ export default function AdminUsersPage() {
   const { data: users, isLoading, error, refetch } = useUsers()
   const { data: me } = useMe()
   const setAdmin = useSetAdmin()
+  const disableUser = useDisableUser()
+  const enableUser = useEnableUser()
 
   const columns = useMemo(
     () =>
@@ -23,6 +25,12 @@ export default function AdminUsersPage() {
         helper.accessor("email", {
           header: ({ column }) => <DataTableColumnHeader column={column} title="Email" />,
           meta: { className: "font-medium" },
+          cell: ({ row: { original: u } }) => (
+            <span className="inline-flex items-center gap-2">
+              {u.email}
+              {u.disabled_at && <Badge variant="destructive">Disabled</Badge>}
+            </span>
+          ),
         }),
         helper.accessor("username", {
           header: ({ column }) => <DataTableColumnHeader column={column} title="Username" />,
@@ -67,37 +75,68 @@ export default function AdminUsersPage() {
             u.id === me?.id ? (
               <span className="inline-flex h-7 items-center text-xs text-muted-foreground">you</span>
             ) : (
-              <ConfirmDialog
-                trigger={
+              <div className="flex justify-end gap-1">
+                <ConfirmDialog
+                  trigger={
+                    <Button
+                      loading={setAdmin.isPending && setAdmin.variables?.id === u.id}
+                      variant="ghost"
+                      size="sm"
+                      aria-label={`${u.is_admin ? "Remove admin" : "Make admin"}: ${u.email}`}
+                    >
+                      {u.is_admin ? "Remove admin" : "Make admin"}
+                    </Button>
+                  }
+                  title={
+                    u.is_admin
+                      ? `Remove the admin role of ${u.email}?`
+                      : `Make ${u.email} an admin?`
+                  }
+                  description={
+                    u.is_admin
+                      ? undefined
+                      : "Admins can read and change every addon, repository and group."
+                  }
+                  confirmLabel={u.is_admin ? "Remove admin" : "Make admin"}
+                  destructive={u.is_admin}
+                  onConfirm={() =>
+                    setAdmin.mutate({ id: u.id, is_admin: !u.is_admin })
+                  }
+                />
+                {u.disabled_at ? (
                   <Button
-                    loading={setAdmin.isPending && setAdmin.variables?.id === u.id}
+                    loading={enableUser.isPending && enableUser.variables === u.id}
                     variant="ghost"
                     size="sm"
-                    aria-label={`${u.is_admin ? "Remove admin" : "Make admin"}: ${u.email}`}
+                    aria-label={`Enable: ${u.email}`}
+                    onClick={() => enableUser.mutate(u.id)}
                   >
-                    {u.is_admin ? "Remove admin" : "Make admin"}
+                    Enable
                   </Button>
-                }
-                title={
-                  u.is_admin
-                    ? `Remove the admin role of ${u.email}?`
-                    : `Make ${u.email} an admin?`
-                }
-                description={
-                  u.is_admin
-                    ? undefined
-                    : "Admins can read and change every addon, repository and group."
-                }
-                confirmLabel={u.is_admin ? "Remove admin" : "Make admin"}
-                destructive={u.is_admin}
-                onConfirm={() =>
-                  setAdmin.mutate({ id: u.id, is_admin: !u.is_admin })
-                }
-              />
+                ) : (
+                  <ConfirmDialog
+                    trigger={
+                      <Button
+                        loading={disableUser.isPending && disableUser.variables === u.id}
+                        variant="destructive-ghost"
+                        size="sm"
+                        aria-label={`Disable: ${u.email}`}
+                      >
+                        Disable
+                      </Button>
+                    }
+                    title={`Disable ${u.email}?`}
+                    description="Their sessions end and their API tokens are revoked at once, and they can no longer sign in with any of their accounts. Enabling them again lets them sign in, but the revoked tokens stay revoked."
+                    confirmLabel="Disable"
+                    destructive
+                    onConfirm={() => disableUser.mutate(u.id)}
+                  />
+                )}
+              </div>
             ),
         }),
       ]),
-    [me?.id, setAdmin],
+    [me?.id, setAdmin, disableUser, enableUser],
   )
 
   return (

@@ -2,7 +2,7 @@
 // fails in the browser.
 const messages: Record<string, string> = {
   unauthorized: "Sign-in failed at the provider.",
-  forbidden: "This account may not sign in here.",
+  forbidden: "This account may not sign in here or has been disabled.",
   conflict: "This account is already linked to another user.",
   malformed_request: "The sign-in was interrupted or took too long. Try again.",
   not_found: "Unknown provider.",

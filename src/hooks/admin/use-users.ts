@@ -24,3 +24,26 @@ export function useSetAdmin() {
     },
   })
 }
+
+// Disabling ends the user's sessions and revokes their tokens on the server.
+export function useDisableUser() {
+  const qc = useQueryClient()
+  return useMutation<void, Error, string>({
+    meta: { successMessage: "User disabled" },
+    mutationFn: (id) => api<void>(`/api/v1/users/${id}/disable`, { method: "POST" }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.users() })
+    },
+  })
+}
+
+export function useEnableUser() {
+  const qc = useQueryClient()
+  return useMutation<void, Error, string>({
+    meta: { successMessage: "User enabled" },
+    mutationFn: (id) => api<void>(`/api/v1/users/${id}/enable`, { method: "POST" }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.users() })
+    },
+  })
+}

@@ -9,6 +9,7 @@ import { DataTableColumnHeader } from "@/components/data-table/data-table-column
 import type { Features } from "@/components/data-table/features"
 import { FormError } from "@/components/form-error"
 import { PageHeader } from "@/components/page-header"
+import { SuspendServiceAccount } from "@/components/suspend-service-account"
 import {
   useAllServiceAccounts,
   useCreateServiceAccount,
@@ -33,9 +34,12 @@ export default function AdminServiceAccountsPage() {
           header: ({ column }) => <DataTableColumnHeader column={column} title="Name" />,
           meta: { className: "font-medium" },
           cell: ({ row: { original: a } }) => (
-            <Link to={`/admin/service-accounts/${a.id}`} className="hover:text-primary">
-              {a.name}
-            </Link>
+            <span className="inline-flex items-center gap-2">
+              <Link to={`/admin/service-accounts/${a.id}`} className="hover:text-primary">
+                {a.name}
+              </Link>
+              {a.suspended_at && <Badge variant="warning">Suspended</Badge>}
+            </span>
           ),
         }),
         helper.accessor((a) => a.groups.map((g) => g.name).join(" "), {
@@ -84,23 +88,26 @@ export default function AdminServiceAccountsPage() {
           header: () => <span className="sr-only">Actions</span>,
           meta: { className: "text-right" },
           cell: ({ row: { original: a } }) => (
-            <ConfirmDialog
-              trigger={
-                <Button
-                  loading={deleteAccount.isPending && deleteAccount.variables === a.id}
-                  variant="destructive-ghost"
-                  size="sm"
-                  aria-label={`Delete service account ${a.name}`}
-                >
-                  <Trash2 className="size-4" />
-                </Button>
-              }
-              title={`Delete service account ${a.name}?`}
-              description="Its tokens stop working at once."
-              confirmLabel="Delete"
-              destructive
-              onConfirm={() => deleteAccount.mutate(a.id)}
-            />
+            <div className="flex justify-end gap-1">
+              <SuspendServiceAccount account={a} variant="ghost" />
+              <ConfirmDialog
+                trigger={
+                  <Button
+                    loading={deleteAccount.isPending && deleteAccount.variables === a.id}
+                    variant="destructive-ghost"
+                    size="sm"
+                    aria-label={`Delete service account ${a.name}`}
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
+                }
+                title={`Delete service account ${a.name}?`}
+                description="Its tokens stop working at once."
+                confirmLabel="Delete"
+                destructive
+                onConfirm={() => deleteAccount.mutate(a.id)}
+              />
+            </div>
           ),
         }),
       ]),
