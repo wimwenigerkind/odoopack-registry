@@ -18,6 +18,10 @@ import (
 // downSessions behaves like a session store whose Redis is unreachable.
 type downSessions struct{ gets int }
 
+func (s *downSessions) DeleteUser(uuid.UUID) error {
+	return fmt.Errorf("%w: connection refused", auth.ErrStoreUnavailable)
+}
+
 func (s *downSessions) Create(uuid.UUID, time.Duration, string, string) (auth.Session, error) {
 	return auth.Session{}, fmt.Errorf("%w: connection refused", auth.ErrStoreUnavailable)
 }

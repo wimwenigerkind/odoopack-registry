@@ -25,6 +25,8 @@ type SessionStore interface {
 	Create(userID uuid.UUID, ttl time.Duration, userAgent, ip string) (Session, error)
 	Get(id string) (Session, error)
 	Delete(id string) error
+	// DeleteUser ends every session of the user.
+	DeleteUser(userID uuid.UUID) error
 	Stop()
 }
 
@@ -79,6 +81,17 @@ func (s *memorySessionStore) Delete(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.items, id)
+	return nil
+}
+
+func (s *memorySessionStore) DeleteUser(userID uuid.UUID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, sess := range s.items {
+		if sess.UserID == userID {
+			delete(s.items, id)
+		}
+	}
 	return nil
 }
 

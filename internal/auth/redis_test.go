@@ -34,6 +34,31 @@ func (hangingRedis) Del(ctx context.Context, _ ...string) *redis.IntCmd {
 	return redis.NewIntResult(0, ctx.Err())
 }
 
+func (hangingRedis) ZAdd(ctx context.Context, _ string, _ ...redis.Z) *redis.IntCmd {
+	<-ctx.Done()
+	return redis.NewIntResult(0, ctx.Err())
+}
+
+func (hangingRedis) ZRange(ctx context.Context, _ string, _, _ int64) *redis.StringSliceCmd {
+	<-ctx.Done()
+	return redis.NewStringSliceResult(nil, ctx.Err())
+}
+
+func (hangingRedis) ZRemRangeByScore(ctx context.Context, _, _, _ string) *redis.IntCmd {
+	<-ctx.Done()
+	return redis.NewIntResult(0, ctx.Err())
+}
+
+func (hangingRedis) PTTL(ctx context.Context, _ string) *redis.DurationCmd {
+	<-ctx.Done()
+	return redis.NewDurationResult(0, ctx.Err())
+}
+
+func (hangingRedis) PExpire(ctx context.Context, _ string, _ time.Duration) *redis.BoolCmd {
+	<-ctx.Done()
+	return redis.NewBoolResult(false, ctx.Err())
+}
+
 func (hangingRedis) Close() error { return nil }
 
 func TestRedisStoresGiveUpAfterTimeout(t *testing.T) {
@@ -46,9 +71,10 @@ func TestRedisStoresGiveUpAfterTimeout(t *testing.T) {
 			_, err := sessions.Create(uuid.New(), time.Hour, "", "")
 			return err
 		},
-		"session delete": func() error { return sessions.Delete("abc") },
-		"state save":     func() error { return states.Save("abc", FlowState{}, time.Minute) },
-		"state take":     func() error { _, err := states.Take("abc"); return err },
+		"session delete":      func() error { return sessions.Delete("abc") },
+		"session delete user": func() error { return sessions.DeleteUser(uuid.New()) },
+		"state save":          func() error { return states.Save("abc", FlowState{}, time.Minute) },
+		"state take":          func() error { _, err := states.Take("abc"); return err },
 	}
 	for name, call := range calls {
 		t.Run(name, func(t *testing.T) {

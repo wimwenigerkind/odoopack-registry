@@ -16,6 +16,10 @@ import (
 
 type downSessions struct{}
 
+func (downSessions) DeleteUser(uuid.UUID) error {
+	return fmt.Errorf("%w: connection refused", auth.ErrStoreUnavailable)
+}
+
 func (downSessions) Create(uuid.UUID, time.Duration, string, string) (auth.Session, error) {
 	return auth.Session{}, fmt.Errorf("%w: connection refused", auth.ErrStoreUnavailable)
 }
