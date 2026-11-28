@@ -62,7 +62,7 @@ export function AppSidebar() {
       label: "Manage",
       items: [
         { title: "Register addon", to: "/addons/new", icon: Plus },
-        { title: "Profile", to: "/profile", icon: User },
+        { title: "Profile", to: "/profile", icon: User, match: startsWith("/profile") },
       ],
     })
   }
