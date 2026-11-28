@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	odoomanifest "github.com/wimwenigerkind/odoo-manifest"
 	"github.com/wimwenigerkind/odoopack-registry/internal/auth"
 	"github.com/wimwenigerkind/odoopack-registry/internal/config"
 	"github.com/wimwenigerkind/odoopack-registry/internal/git"
@@ -21,6 +22,7 @@ import (
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
 	"github.com/wimwenigerkind/odoopack-registry/internal/storage"
 	"github.com/wimwenigerkind/odoopack-spec/name"
+	"github.com/wimwenigerkind/odoopack-spec/registryapi"
 	"github.com/wimwenigerkind/odoopack-spec/version"
 	"gorm.io/gorm"
 )
@@ -387,6 +389,11 @@ func (c *Consumer) buildVersion(ctx context.Context, job models.SyncJob, remote 
 	defer func() { _ = os.Remove(archive.ZipPath) }()
 
 	digest := "sha256:" + archive.ContentHash
+	if err := publishable(d, digest, archive.Manifest); err != nil {
+		_ = c.versionRepo.FailBuild(av.ID, err.Error())
+		return err
+	}
+
 	f, err := os.Open(archive.ZipPath)
 	if err != nil {
 		_ = c.versionRepo.FailBuild(av.ID, auth.RedactURLCredentials(err.Error()))
@@ -446,5 +453,31 @@ func (c *Consumer) buildVersion(ctx context.Context, job models.SyncJob, remote 
 	}
 
 	slog.Info("built", "addon", job.Name, "version", d.Version, "ref", d.Ref.SHA, "bytes", archive.SizeBytes)
+	return nil
+}
+
+// publishURL stands in for the zipball url, which depends on the base url of
+// the web and passes the url rule anyway.
+const publishURL = "https://registry.invalid/registry/v1/zipball"
+
+// publishable applies the rules the registry metadata applies to a version,
+// so a build it would leave out fails here with the reason instead of
+// showing as ready while clients never see it.
+func publishable(d desiredVersion, digest string, m *odoomanifest.Manifest) error {
+	v := registryapi.Version{
+		Version:   d.Version,
+		Type:      registryapi.TypeZip,
+		URL:       publishURL,
+		Digest:    digest,
+		Reference: d.Ref.SHA,
+	}
+	if m != nil {
+		for _, module := range m.Depends {
+			v.Depends = append(v.Depends, registryapi.Dep{Module: module, Access: registryapi.AccessExternal})
+		}
+	}
+	if err := v.Validate(); err != nil {
+		return fmt.Errorf("the registry cannot publish this build: %w", err)
+	}
 	return nil
 }
