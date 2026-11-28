@@ -201,6 +201,8 @@ As soon as any auth provider sets `allow_git_integration: true`, the web and wor
 
 Losing or changing the key makes the stored tokens unreadable: builds of repos that clone through an integration fail until their owners connect the same account again in their profile, which overwrites the stored tokens and keeps the repos linked. Repos, addons and published versions stay as they are.
 
+The same key seals the webhook secrets of repositories (see [Forgejo and Gitea webhooks](#forgejo-and-gitea-webhooks)); without a key, a secret cannot be generated. After losing the key, signed webhooks fail until the owner rotates the secret and enters the new one in the forge.
+
 ### Auth providers
 
 Auth providers are nested config; declare them under `extraConfig.auth` and pass their secrets via `secrets`:
@@ -267,6 +269,22 @@ curl -s https://packages.example.com/oauth/token \
 ```
 
 and uses `access_token` as a bearer token on `/registry/v1`. Every refusal answers the same `400 invalid_request`.
+
+### Forgejo and Gitea webhooks
+
+A push webhook makes the registry sync the addons of a repository as soon as it changes, instead of waiting for a manual sync. In the repository's settings on Forgejo or Gitea, add a webhook of the type Forgejo (or Gitea) with:
+
+- Target URL: `<base_url>/webhooks/forgejo`, e.g. `https://packages.example.com/webhooks/forgejo`
+- HTTP method `POST`, content type `application/json`
+- Trigger on: push events only
+- Branch filter: `*`, or the branches and tags you publish
+
+Then prove the webhook in one of two ways:
+
+- **Secret (recommended).** On the repository page of the registry, generate a webhook secret under "Webhook secret" and paste it into the webhook's "Secret" field. The forge signs each delivery with it (`X-Forgejo-Signature`), and the registry syncs exactly that repository. The secret is shown once; rotating it invalidates the old one at once, so update the forge right after. Once a secret is set, the repository refuses unsigned deliveries.
+- **Token.** Create an API token in your profile with only the `addons:sync` scope and set the webhook's "Authorization header" to `Bearer <token>`. The registry syncs the matching repositories you own. The forge stores this header in plain text, so prefer the secret.
+
+The registry matches the payload's repository exactly against the git URL of each registered repository (host and path, ignoring the case of the host, a port, a `.git` suffix and a trailing slash), so register the repository with the URL the forge reports. Events other than push answer `202` and do nothing. "Test delivery" in the forge sends a push event and queues a sync. A repository, or a token, may deliver 30 webhooks at once and then one every 2 seconds per web pod; beyond that the answer is `429`. The webhook is described in `docs/openapi.yaml` as `forgejoWebhook`.
 
 ### Network policies
 
