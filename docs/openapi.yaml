@@ -44,7 +44,10 @@ info:
       `public` mode.
 
     An addon the caller may not read answers `404`, the same as an addon that
-    does not exist, so the answer does not reveal that it exists.
+    does not exist, so the answer does not reveal that it exists. For the same
+    reason the module names of private addons are secret: a dependency on a
+    module of an addon the caller may not read resolves as `external`, the
+    same as a module no addon provides (see `Dependency`).
 
     ## Names and formats
 
@@ -376,7 +379,7 @@ components:
                     depends:
                       - { module: base, access: external }
                       - { module: acme_essentials, package: acme/essentials, access: ok }
-                      - { module: acme_warranty, access: forbidden }
+                      - { module: acme_warranty, access: external }
     AddonNotFound:
       description: '`not_found`: no addon has this name, or the caller may not read it.'
       content:
@@ -578,9 +581,12 @@ components:
         how it resolved for this caller:
 
         - `ok`: an addon the caller may read provides it; `package` names it.
+        - `external`: no addon the caller may read provides it, e.g. Odoo's
+          `base`. A module of an addon the caller may not read is `external`
+          too, so its name does not reveal that the addon exists.
         - `forbidden`: an addon provides it, but the caller may not read it.
-          `package` is absent so the name does not leak.
-        - `external`: no addon in this registry provides it, e.g. Odoo's `base`.
+          Part of the shared format; this registry does not send it, since
+          module names of private addons are secret.
       required: [module, access]
       properties:
         module: { $ref: '#/components/schemas/ModuleName' }

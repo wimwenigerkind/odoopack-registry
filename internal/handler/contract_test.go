@@ -74,7 +74,7 @@ func healthCheckAddon() *models.Addon {
 	}
 	addon.ID = uuid.MustParse("f1740dd9-ca0e-42fd-a63b-b553d3fd3882")
 	visible := []models.Addon{{Name: "acme/essentials"}}
-	resolveDepends(addon.Versions, visible, []string{"acme/essentials", "acme/warranty"})
+	resolveDepends(addon.Versions, visible)
 	return addon
 }
 

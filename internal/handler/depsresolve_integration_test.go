@@ -86,18 +86,14 @@ func seedDeps(t *testing.T, db *gorm.DB) depsFixture {
 }
 
 // oldResolve is the resolution before REG-14, kept as the oracle: every
-// visible addon and every addon name, whatever the versions depend on.
+// visible addon, whatever the versions depend on.
 func oldResolve(t *testing.T, db *gorm.DB, versions []models.AddonVersion, userID *uuid.UUID, isAdmin bool, mode config.Mode) {
 	t.Helper()
 	var visible []models.Addon
 	if err := repository.NewAddonRepository(db).VisibleQuery(repository.Viewer{UserID: userID, Admin: isAdmin}, mode, repository.AddonSearch{}).Find(&visible).Error; err != nil {
 		t.Fatal(err)
 	}
-	var allNames []string
-	if err := db.Model(&models.Addon{}).Pluck("name", &allNames).Error; err != nil {
-		t.Fatal(err)
-	}
-	resolveDepends(versions, visible, allNames)
+	resolveDepends(versions, visible)
 }
 
 func TestResolveVersionDependsMatchesFullScan(t *testing.T) {
@@ -113,15 +109,15 @@ func TestResolveVersionDependsMatchesFullScan(t *testing.T) {
 		want    map[string]string
 	}{
 		{name: "anonymous public", mode: "public", want: map[string]string{
-			"public": registryapi.AccessOK, "private": registryapi.AccessForbidden, "unknown": registryapi.AccessExternal}},
+			"public": registryapi.AccessOK, "private": registryapi.AccessExternal, "unknown": registryapi.AccessExternal}},
 		{name: "anonymous private", mode: "private", want: map[string]string{
-			"public": registryapi.AccessForbidden, "plain": registryapi.AccessForbidden}},
+			"public": registryapi.AccessExternal, "plain": registryapi.AccessExternal}},
 		{name: "owner private", userID: &f.owner, mode: "private", want: map[string]string{
 			"private": registryapi.AccessOK, "granted": registryapi.AccessOK}},
 		{name: "group member", userID: &f.member, mode: "public", want: map[string]string{
-			"granted": registryapi.AccessOK, "private": registryapi.AccessForbidden}},
+			"granted": registryapi.AccessOK, "private": registryapi.AccessExternal}},
 		{name: "stranger", userID: &f.stranger, mode: "private", want: map[string]string{
-			"public": registryapi.AccessOK, "granted": registryapi.AccessForbidden}},
+			"public": registryapi.AccessOK, "granted": registryapi.AccessExternal}},
 		{name: "admin", userID: &f.admin, isAdmin: true, mode: "private", want: map[string]string{
 			"private": registryapi.AccessOK, "granted": registryapi.AccessOK, "unknown": registryapi.AccessExternal}},
 	} {
@@ -146,6 +142,38 @@ func TestResolveVersionDependsMatchesFullScan(t *testing.T) {
 				if got := access[f.modules[key]]; got != wantAccess {
 					t.Errorf("%s: access = %q, want %q", key, got, wantAccess)
 				}
+			}
+		})
+	}
+}
+
+// A module of a private addon reads as external to whoever may not see the
+// addon, exactly like a module nobody publishes, so a manifest that depends
+// on a guessed name does not reveal that the addon exists.
+func TestResolveVersionDependsHidesPrivateModules(t *testing.T) {
+	db := depsTestDB(t)
+	f := seedDeps(t, db)
+	addons := repository.NewAddonRepository(db)
+	var private models.Addon
+	if err := db.Where("translate(name, '/-', '__') = ?", f.modules["private"]).First(&private).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name   string
+		userID *uuid.UUID
+		want   models.ResolvedDep
+	}{
+		{"anonymous", nil, models.ResolvedDep{Module: f.modules["private"], Access: registryapi.AccessExternal}},
+		{"user without access", &f.member, models.ResolvedDep{Module: f.modules["private"], Access: registryapi.AccessExternal}},
+		{"user with access", &f.owner, models.ResolvedDep{Module: f.modules["private"], AddonID: &private.ID, Name: private.Name, Access: registryapi.AccessOK}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			versions := []models.AddonVersion{{Version: "19.0.1.0.0", Depends: []string{f.modules["private"], f.modules["unknown"]}}}
+			resolveVersionDepends(addons, versions, repository.Viewer{UserID: tc.userID}, config.ModePublic)
+			unknown := models.ResolvedDep{Module: f.modules["unknown"], Access: registryapi.AccessExternal}
+			if want := []models.ResolvedDep{tc.want, unknown}; !reflect.DeepEqual(versions[0].DependsResolved, want) {
+				t.Errorf("got %+v, want %+v", versions[0].DependsResolved, want)
 			}
 		})
 	}

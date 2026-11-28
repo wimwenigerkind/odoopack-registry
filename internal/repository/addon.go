@@ -128,14 +128,6 @@ func (r *AddonRepository) ListByServiceAccountAndRepos(serviceAccountID uuid.UUI
 // expression; the two have to change together.
 const moduleNameSQL = "translate(addons.name, '/-', '__')"
 
-// ListNamesByModule returns the names of all addons, visible or not, whose
-// module name is one of modules.
-func (r *AddonRepository) ListNamesByModule(modules []string) ([]string, error) {
-	var names []string
-	err := r.db.Model(&models.Addon{}).Where(moduleNameSQL+" IN ?", modules).Pluck("name", &names).Error
-	return names, err
-}
-
 type AddonSearch struct {
 	Query  string
 	Series string

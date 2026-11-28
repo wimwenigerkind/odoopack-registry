@@ -20,8 +20,7 @@ func resolveVersionDepends(addons *repository.AddonRepository, versions []models
 	if err != nil {
 		return
 	}
-	existing, _ := addons.ListNamesByModule(modules)
-	resolveDepends(versions, visible, existing)
+	resolveDepends(versions, visible)
 }
 
 func dependedModules(versions []models.AddonVersion) []string {
@@ -38,14 +37,13 @@ func dependedModules(versions []models.AddonVersion) []string {
 	return modules
 }
 
-func resolveDepends(versions []models.AddonVersion, visible []models.Addon, allNames []string) {
+// resolveDepends reports a module of an addon the caller may not read as
+// external, the same as one nobody publishes: a hidden addon answers 404, so
+// its module name must not reveal that it exists either.
+func resolveDepends(versions []models.AddonVersion, visible []models.Addon) {
 	visByModule := make(map[string]*models.Addon, len(visible))
 	for i := range visible {
 		visByModule[name.ModuleName(visible[i].Name)] = &visible[i]
-	}
-	existsByModule := make(map[string]bool, len(allNames))
-	for _, n := range allNames {
-		existsByModule[name.ModuleName(n)] = true
 	}
 
 	for vi := range versions {
@@ -54,18 +52,12 @@ func resolveDepends(versions []models.AddonVersion, visible []models.Addon, allN
 		}
 		resolved := make([]models.ResolvedDep, 0, len(versions[vi].Depends))
 		for _, module := range versions[vi].Depends {
-			rd := models.ResolvedDep{Module: module}
-			switch {
-			case visByModule[module] != nil:
-				a := visByModule[module]
+			rd := models.ResolvedDep{Module: module, Access: registryapi.AccessExternal}
+			if a := visByModule[module]; a != nil {
 				id := a.ID
 				rd.AddonID = &id
 				rd.Name = a.Name
 				rd.Access = registryapi.AccessOK
-			case existsByModule[module]:
-				rd.Access = registryapi.AccessForbidden
-			default:
-				rd.Access = registryapi.AccessExternal
 			}
 			resolved = append(resolved, rd)
 		}
