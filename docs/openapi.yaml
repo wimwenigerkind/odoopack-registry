@@ -146,6 +146,11 @@ paths:
 
         Steps 2 to 4 compare the full commit id, so an abbreviated one only
         matches in step 4.
+
+        The `url` of a version stays valid after the version is built again:
+        every published build is kept, so a lockfile that pins an earlier
+        digest still downloads. When builds are removed is not decided yet;
+        a removed one answers `404`.
       x-service: web
       parameters:
         - name: addon_id
@@ -182,8 +187,8 @@ paths:
         '404':
           description: |
             `not_found`: the addon does not exist, the caller may not read
-            it, the reference matches nothing, or the archive is missing from
-            storage.
+            it, the reference matches nothing, or storage reports the archive
+            missing. A storage that cannot be read answers `503` instead.
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
@@ -196,7 +201,18 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
         '500': { $ref: '#/components/responses/InternalError' }
-        '503': { $ref: '#/components/responses/Unavailable' }
+        '503':
+          description: |
+            `unavailable`: the token cannot be checked, or the storage cannot
+            be read, so the archive may well exist. Retry after the delay in
+            `Retry-After`; do not treat it as missing.
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              schema: { type: integer }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
 
   /webhooks/forgejo:
     post:

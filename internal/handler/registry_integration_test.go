@@ -3,10 +3,8 @@
 package handler
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -23,18 +21,6 @@ import (
 	"github.com/wimwenigerkind/odoopack-registry/internal/storage"
 	"github.com/wimwenigerkind/odoopack-registry/internal/testdb"
 )
-
-// brokenStorage fails every read the way an unreachable S3 does, or reports
-// every object missing when err is storage.ErrNotFound.
-type brokenStorage struct{ err error }
-
-func (s brokenStorage) Put(context.Context, string, io.Reader, storage.PutOptions) error {
-	return s.err
-}
-
-func (s brokenStorage) Get(context.Context, string) (io.ReadCloser, error) { return nil, s.err }
-
-func (s brokenStorage) Delete(context.Context, string) error { return s.err }
 
 // Only a missing object is a 404; a storage failure is a 503 the client
 // retries, since the object may well exist.

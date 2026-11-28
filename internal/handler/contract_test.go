@@ -1,7 +1,9 @@
 package handler
 
 import (
+	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -20,6 +22,7 @@ import (
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
 	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
+	"github.com/wimwenigerkind/odoopack-registry/internal/storage"
 	"github.com/wimwenigerkind/odoopack-registry/internal/tokenissuer"
 )
 
@@ -28,6 +31,18 @@ import (
 // errors from the real Zipball validation and from problem.
 
 const contractBaseURL = "https://registry.example.com"
+
+// brokenStorage fails every read the way an unreachable S3 does, or reports
+// every object missing when err is storage.ErrNotFound.
+type brokenStorage struct{ err error }
+
+func (s brokenStorage) Put(context.Context, string, io.Reader, storage.PutOptions) error {
+	return s.err
+}
+
+func (s brokenStorage) Get(context.Context, string) (io.ReadCloser, error) { return nil, s.err }
+
+func (s brokenStorage) Delete(context.Context, string) error { return s.err }
 
 func contractValidator(t *testing.T) validator.Validator {
 	t.Helper()
@@ -104,6 +119,7 @@ func TestRegistryContract(t *testing.T) {
 	// The zipball route is the real handler for the checks it makes before it
 	// needs the database; the rest are the problems it answers further on.
 	zipball := (&RegistryHandler{}).Zipball
+	storageDown := &RegistryHandler{storage: brokenStorage{errors.New("dial tcp: connection refused")}}
 	const valid = "f1740dd9-ca0e-42fd-a63b-b553d3fd3882"
 	r.GET("/registry/v1/zipball/:addon_id/:reference", func(c *gin.Context) {
 		switch c.Param("addon_id") + "/" + c.Param("reference") {
@@ -113,6 +129,10 @@ func TestRegistryContract(t *testing.T) {
 			c.Error(problem.New(problem.Conflict, "version not ready: building"))
 		case valid + "/deadbeef":
 			c.Error(problem.New(problem.InternalError, "internal error"))
+		case valid + "/ece96e65881389c3ef6538ea26b9d7149e8e0af042c828d17283c6b76c633543":
+			if _, err := storageDown.get(c, "packages/acme_health_check.zip"); err != nil {
+				c.Error(err)
+			}
 		default:
 			zipball(c)
 		}
@@ -131,6 +151,7 @@ func TestRegistryContract(t *testing.T) {
 		{"zipball unknown reference", "/registry/v1/zipball/" + valid + "/6b6c390a387c81ee604b602e49ca6c35646cc619", http.StatusNotFound},
 		{"zipball version not ready", "/registry/v1/zipball/" + valid + "/0d1f2b3c4a5e6f708192a3b4c5d6e7f809182736", http.StatusConflict},
 		{"zipball internal error", "/registry/v1/zipball/" + valid + "/deadbeef", http.StatusInternalServerError},
+		{"zipball storage unavailable", "/registry/v1/zipball/" + valid + "/ece96e65881389c3ef6538ea26b9d7149e8e0af042c828d17283c6b76c633543", http.StatusServiceUnavailable},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -139,6 +160,9 @@ func TestRegistryContract(t *testing.T) {
 			r.ServeHTTP(rec, req)
 			if rec.Code != tc.status {
 				t.Fatalf("status = %d, want %d: %s", rec.Code, tc.status, rec.Body)
+			}
+			if rec.Code == http.StatusServiceUnavailable && rec.Header().Get("Retry-After") == "" {
+				t.Error("503 without Retry-After")
 			}
 			if ok, errs := v.ValidateHttpResponse(req, rec.Result()); !ok {
 				for _, e := range errs {
