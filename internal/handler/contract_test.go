@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -24,6 +25,7 @@ import (
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
 	"github.com/wimwenigerkind/odoopack-registry/internal/storage"
 	"github.com/wimwenigerkind/odoopack-registry/internal/tokenissuer"
+	"github.com/wimwenigerkind/odoopack-registry/internal/workload"
 )
 
 // The contract test runs without Postgres: the repositories are concrete gorm
@@ -295,6 +297,63 @@ func TestWebhookContract(t *testing.T) {
 			r.ServeHTTP(rec, req)
 			if rec.Code != tc.status {
 				t.Fatalf("status = %d, want %d: %s", rec.Code, tc.status, rec.Body)
+			}
+			if ok, errs := v.ValidateHttpResponse(req, rec.Result()); !ok {
+				for _, e := range errs {
+					t.Errorf("%s\n%v", e, e.SchemaValidationErrors)
+				}
+				t.Logf("body: %s", rec.Body)
+			}
+		})
+	}
+}
+
+// TestOAuthContract runs the real /oauth handlers for the answers they give
+// before they need the database and checks them against docs/openapi.yaml.
+// The answers that need it are checked in the router's integration tests.
+func TestOAuthContract(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	v := contractValidator(t)
+	devices := NewDeviceHandler(nil, nil, contractBaseURL, time.Now)
+	verifier := workload.NewVerifier([]config.WorkloadIdentityProvider{{Name: "acme-ci", Issuer: "https://ci.acme.example"}}, contractBaseURL, nil)
+	workloads := NewWorkloadIdentityHandler(nil, nil, nil, nil, verifier, time.Now)
+	r := gin.New()
+	r.Use(middleware.RequestID(), problem.Handler(slog.New(slog.DiscardHandler)))
+	r.POST("/oauth/device/code", devices.Code)
+	r.POST("/oauth/token", OAuthToken(devices, workloads))
+
+	const deviceGrant = "urn:ietf:params:oauth:grant-type:device_code"
+	// The wrong token type is refused before the database is needed.
+	refusedExchange := url.Values{
+		"grant_type":                 {tokenExchangeGrantType},
+		"workload_identity_provider": {"acme-ci"},
+		"service_account":            {"acme-ci"},
+		"subject_token_type":         {accessTokenType},
+		"subject_token":              {"eyJhbGciOiJSUzI1NiJ9.e30.c2ln"},
+	}
+	tests := []struct {
+		name   string
+		path   string
+		form   url.Values
+		status int
+		error  string
+	}{
+		{"device code for an unknown client", "/oauth/device/code", url.Values{"client_id": {"acme"}}, http.StatusBadRequest, "invalid_client"},
+		{"device code for an unknown scope", "/oauth/device/code", url.Values{"client_id": {deviceClientID}, "scope": {"addons:write"}}, http.StatusBadRequest, "invalid_scope"},
+		{"token without a grant", "/oauth/token", url.Values{"client_id": {deviceClientID}}, http.StatusBadRequest, "invalid_request"},
+		{"token of another grant", "/oauth/token", url.Values{"grant_type": {"client_credentials"}}, http.StatusBadRequest, "unsupported_grant_type"},
+		{"device grant for an unknown client", "/oauth/token", url.Values{"grant_type": {deviceGrant}, "client_id": {"acme"}, "device_code": {"acme"}}, http.StatusBadRequest, "invalid_client"},
+		{"device grant without a device code", "/oauth/token", url.Values{"grant_type": {deviceGrant}, "client_id": {deviceClientID}}, http.StatusBadRequest, "invalid_request"},
+		{"token exchange refused", "/oauth/token", refusedExchange, http.StatusBadRequest, "invalid_request"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, contractBaseURL+tc.path, strings.NewReader(tc.form.Encode()))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			rec := httptest.NewRecorder()
+			r.ServeHTTP(rec, req)
+			if rec.Code != tc.status || !strings.Contains(rec.Body.String(), `"error":"`+tc.error+`"`) {
+				t.Fatalf("got %d %s, want %d %s", rec.Code, rec.Body, tc.status, tc.error)
 			}
 			if ok, errs := v.ValidateHttpResponse(req, rec.Result()); !ok {
 				for _, e := range errs {

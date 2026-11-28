@@ -3,14 +3,17 @@
 package router
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/pb33f/libopenapi"
+	validator "github.com/pb33f/libopenapi-validator"
 	"github.com/pb33f/libopenapi-validator/schema_validation"
 	"github.com/wimwenigerkind/odoopack-registry/internal/config"
 )
@@ -69,4 +72,62 @@ func TestRegistryFallbackContract(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The /oauth answers that need the database, on the engine production
+// serves; the others are checked in the handler's contract test.
+func TestOAuthContract(t *testing.T) {
+	spec, err := os.ReadFile("../../docs/openapi.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := libopenapi.NewDocument(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, errs := validator.NewValidator(doc)
+	if len(errs) > 0 {
+		t.Fatalf("build validator: %v", errs)
+	}
+	issuer := newFakeIssuer(t)
+	e := newEnvWith(t, config.ModePrivate, issuer.verifier())
+	_, cookie := e.login("acme-dev", false)
+	sa := e.serviceAccount("acme-ci")
+	e.bind(sa, ciProvider, ciSubject)
+
+	check := func(name, path string, form url.Values, status int, want string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, testBaseURL+path, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		e.engine.ServeHTTP(w, req)
+		if w.Code != status || !strings.Contains(w.Body.String(), want) {
+			t.Fatalf("%s: %d %s, want %d with %s", name, w.Code, w.Body, status, want)
+		}
+		if ok, errs := v.ValidateHttpResponse(req, w.Result()); !ok {
+			for _, err := range errs {
+				t.Errorf("%s: %s\n%v", name, err, err.SchemaValidationErrors)
+			}
+			t.Logf("body: %s", w.Body)
+		}
+		return w
+	}
+
+	w := check("device code", "/oauth/device/code", url.Values{"client_id": {"odoopack-cli"}, "scope": {"addons:read addons:sync"}}, http.StatusOK, `"device_code":"`)
+	var code deviceCode
+	if err := json.Unmarshal(w.Body.Bytes(), &code); err != nil || code.DeviceCode == "" {
+		t.Fatalf("device code: %v %s", err, w.Body)
+	}
+	poll := url.Values{
+		"grant_type":  {"urn:ietf:params:oauth:grant-type:device_code"},
+		"client_id":   {"odoopack-cli"},
+		"device_code": {code.DeviceCode},
+	}
+	check("pending", "/oauth/token", poll, http.StatusBadRequest, `"error":"authorization_pending"`)
+	check("slow down", "/oauth/token", poll, http.StatusBadRequest, `"error":"slow_down"`)
+	if w := e.do(http.MethodPost, "/api/v1/device/"+code.UserCode, `{"approve":true}`, cookie); w.Code != http.StatusNoContent {
+		t.Fatalf("approve: %d %s", w.Code, w.Body)
+	}
+	check("device token", "/oauth/token", poll, http.StatusOK, `"access_token":"`)
+	check("token exchange", "/oauth/token", exchangeForm(ciProvider, sa.Name, issuer.sign(t, issuer.claims(e.now()))), http.StatusOK, `"issued_token_type":"`)
 }

@@ -7,17 +7,18 @@ info:
     name: MIT
     identifier: MIT
   description: |
-    The registry API under `/registry/v1` and the Forgejo webhook, served by
-    `cmd/web`. The `/api/v1` routes of the web frontend are not part of this
-    document yet.
+    The registry API under `/registry/v1`, the OAuth endpoints under
+    `/oauth` and the Forgejo webhook, served by `cmd/web`. The `/api/v1`
+    routes of the web frontend are not part of this document yet.
 
     ## Authentication and instance mode
 
-    The webhook has its own rules, see `forgejoWebhook`. Every registry
-    operation takes a token as `Authorization: Bearer <token>`. A
-    token is an opaque string; a client must not assume its length, prefix
-    or lifetime, and must expect `401` at any time, for example when a short
-    lived token expires.
+    The webhook has its own rules, see `forgejoWebhook`, and so has `/oauth`,
+    which hands out tokens and takes none (see `requestDeviceCode` and
+    `oauthToken`). Every registry operation takes a token as
+    `Authorization: Bearer <token>`. A token is an opaque string; a client
+    must not assume its length, prefix or lifetime, and must expect `401` at
+    any time, for example when a short lived token expires.
 
     - A token that is sent but unknown, expired or revoked, or an
       `Authorization` header of another scheme, answers `401` with
@@ -64,6 +65,10 @@ info:
     - Errors are `application/problem+json` (RFC 9457) with a stable `code`.
       `type` is `about:blank` and `title` the HTTP status phrase until a page
       documents the codes.
+    - Except under `/oauth`: there every `4xx` is `application/json` in the
+      OAuth error shape of RFC 6749 section 5.2 (`OAuthError`), which OAuth
+      clients expect, and every answer carries `Cache-Control: no-store`.
+      Only a `5xx` under `/oauth` is `application/problem+json`.
     - Any operation can answer `500 internal_error`, also when the server
       panics.
     - A path under `/registry/v1` that matches no operation answers `404
@@ -78,9 +83,12 @@ info:
     - accept values it does not know in the sets that may grow, and treat
       them as described there: `ErrorCode` and `FieldErrorCode` (as a
       generic error of the HTTP status), `Dependency.access` (as
-      `forbidden`, never as `ok`) and `Version.type` (skip the version);
+      `forbidden`, never as `ok`), `Version.type` (skip the version) and
+      `OAuthError.error` (as a failure that ends the sign in or the
+      exchange; only `authorization_pending` and `slow_down` mean poll
+      again);
     - not rely on `Problem.type`, `title` or `detail`, only on the status and
-      `code`.
+      `code`, nor on `OAuthError.error_description`, only on `error`.
 
     Compatible, so they happen without a new version: new optional fields,
     new values in the sets above, new error codes, new operations, and a
@@ -103,6 +111,8 @@ tags:
     description: Addon metadata and archives for package managers.
   - name: webhooks
     description: Pushes from a forge that start a sync.
+  - name: oauth
+    description: Tokens for the CLI (device authorization grant) and for CI jobs (token exchange).
 
 paths:
   /registry/v1/addons/{vendor}/{name}:
@@ -368,6 +378,127 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
+  /oauth/device/code:
+    post:
+      tags: [oauth]
+      operationId: requestDeviceCode
+      summary: Start a sign in of the CLI
+      description: |
+        The device authorization request of RFC 8628 section 3.1. The CLI
+        shows `user_code` and `verification_uri` to the user, who approves
+        the sign in in the browser, and polls `oauthToken` with `device_code`
+        until it gets a token, the user denies, or the code expires.
+
+        The only client is `odoopack-cli`, a public client without a secret.
+      x-service: web
+      security: []
+      requestBody:
+        required: true
+        description: At most 4 KiB; a larger body reads as empty.
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: '#/components/schemas/DeviceCodeRequest' }
+            examples:
+              login:
+                value:
+                  client_id: odoopack-cli
+                  scope: addons:read
+      responses:
+        '200':
+          description: The codes of a new pending sign in.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceCode' }
+        '400':
+          description: |
+            `invalid_client`: `client_id` is not `odoopack-cli`.
+            `invalid_scope`: `scope` names a scope the registry does not know.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OAuthError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /oauth/token:
+    post:
+      tags: [oauth]
+      operationId: oauthToken
+      summary: Get a token with a device code or a CI token
+      description: |
+        The token endpoint of RFC 6749 for two grants, told apart by
+        `grant_type`:
+
+        - `urn:ietf:params:oauth:grant-type:device_code` (RFC 8628 section
+          3.4): the CLI polls with the `device_code` of `requestDeviceCode`.
+          While the user has not decided the answer is `400`
+          `authorization_pending`; a poll sooner than `interval` seconds
+          after the last one answers `400` `slow_down`, and the client adds
+          5 seconds to its interval from then on. Once approved, the next
+          poll gets a personal token of the user with the requested scopes,
+          and the code is used up.
+        - `urn:ietf:params:oauth:grant-type:token-exchange` (RFC 8693): a CI
+          job exchanges the OIDC token of its run for a token of a service
+          account that has a workload identity binding for the provider and
+          the token's subject. The token is short lived and has the scope
+          `addons:read`. Every refusal, whatever the reason, answers the same
+          `400` `invalid_request` with the same `error_description`, so that
+          a caller learns nothing about which providers, service accounts or
+          bindings exist; the server log tells the admin why.
+      x-service: web
+      security: []
+      requestBody:
+        required: true
+        description: At most 4 KiB; a larger body reads as empty.
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/DeviceTokenRequest'
+                - $ref: '#/components/schemas/TokenExchangeRequest'
+            examples:
+              deviceCode:
+                value:
+                  grant_type: urn:ietf:params:oauth:grant-type:device_code
+                  client_id: odoopack-cli
+                  device_code: 3Xq0bJ8sV1yZcN4kWmD7tR2uHfLpAeGi9oYwKjE5nQs
+              tokenExchange:
+                value:
+                  grant_type: urn:ietf:params:oauth:grant-type:token-exchange
+                  workload_identity_provider: acme-ci
+                  service_account: acme-ci
+                  subject_token_type: urn:ietf:params:oauth:token-type:jwt
+                  subject_token: eyJhbGciOiJSUzI1NiIsImtpZCI6ImNpIn0.eyJzdWIiOiJyZXBvOmFjbWUvYWRkb25zIn0.c2lnbmF0dXJl
+      responses:
+        '200':
+          description: The token.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OAuthToken' }
+        '400':
+          description: |
+            For every grant: `invalid_request` when `grant_type` is missing,
+            `unsupported_grant_type` for a grant other than the two above.
+
+            Device code grant: `invalid_client` (`client_id` is not
+            `odoopack-cli`), `invalid_request` (`device_code` is missing),
+            `invalid_grant` (the code is unknown or used already),
+            `authorization_pending`, `slow_down`, `access_denied` (the user
+            denied) and `expired_token` (start over with
+            `requestDeviceCode`).
+
+            Token exchange: `invalid_request` for every refusal.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OAuthError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -398,6 +529,12 @@ components:
       required: true
       description: The name part of the package name, e.g. `essentials`.
       schema: { $ref: '#/components/schemas/NamePart' }
+
+  headers:
+    NoStore:
+      description: Always `no-store`, since the answer may carry a secret.
+      required: true
+      schema: { type: string, const: no-store }
 
   responses:
     Addon:
@@ -529,6 +666,119 @@ components:
         `internal/problem/validation.go`; both lists change together.
       pattern: '^[a-z][a-z_]*$'
       examples: [required, invalid_format, too_short, too_long, too_small, too_large, too_few_items, too_many_items, duplicate, not_allowed]
+
+    # ------------------------------------------------------------ oauth
+    OAuthError:
+      type: object
+      description: The error shape of RFC 6749 section 5.2, which every `4xx` under `/oauth` answers.
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: |
+            A set that grows like `ErrorCode`, with the codes of RFC 6749,
+            RFC 8628 and RFC 8693; see the Compatibility section for a code a
+            client does not know.
+
+            - `invalid_request`: a parameter is missing, or a token exchange
+              was refused.
+            - `invalid_client`: the client is not `odoopack-cli`.
+            - `invalid_grant`: the device code is unknown or used already.
+            - `unsupported_grant_type`: the grant is not offered.
+            - `invalid_scope`: a requested scope is unknown.
+            - `authorization_pending`: the user has not decided yet; poll
+              again after the interval.
+            - `slow_down`: polled too soon; add 5 seconds to the interval.
+            - `access_denied`: the user denied the sign in.
+            - `expired_token`: the device code expired.
+          pattern: '^[a-z][a-z_]*$'
+          examples:
+            - invalid_request
+            - invalid_client
+            - invalid_grant
+            - unsupported_grant_type
+            - invalid_scope
+            - authorization_pending
+            - slow_down
+            - access_denied
+            - expired_token
+        error_description: { type: string, description: Human-readable explanation; a client must not parse it. }
+    DeviceCodeRequest:
+      type: object
+      required: [client_id]
+      properties:
+        client_id: { type: string, const: odoopack-cli }
+        scope:
+          type: string
+          description: |
+            Space-separated scopes of the token, `addons:read` when absent or
+            empty. The known scopes are `addons:read` and `addons:sync`.
+          examples: [addons:read, 'addons:read addons:sync']
+    DeviceCode:
+      type: object
+      description: The device authorization response of RFC 8628 section 3.2.
+      required: [device_code, user_code, verification_uri, verification_uri_complete, expires_in, interval]
+      properties:
+        device_code: { type: string, description: 'The secret the CLI polls with; an opaque string.' }
+        user_code:
+          type: string
+          description: What the user confirms in the browser, `XXXX-XXXX`; case and the dash do not matter when typed.
+          examples: [BCDF-GHJK]
+        verification_uri:
+          type: string
+          format: uri
+          description: '`<base_url>/login/device`.'
+        verification_uri_complete:
+          type: string
+          format: uri
+          description: '`verification_uri` with the user code as the query parameter `user_code`.'
+        expires_in: { type: integer, minimum: 1, description: Seconds until the codes expire. }
+        interval: { type: integer, minimum: 1, description: Seconds to wait between polls. }
+    DeviceTokenRequest:
+      type: object
+      required: [grant_type, client_id, device_code]
+      properties:
+        grant_type: { type: string, const: 'urn:ietf:params:oauth:grant-type:device_code' }
+        client_id: { type: string, const: odoopack-cli }
+        device_code: { type: string, description: The `device_code` of `requestDeviceCode`. }
+    TokenExchangeRequest:
+      type: object
+      required: [grant_type, workload_identity_provider, service_account, subject_token_type, subject_token]
+      properties:
+        grant_type: { type: string, const: 'urn:ietf:params:oauth:grant-type:token-exchange' }
+        workload_identity_provider:
+          type: string
+          description: The name of an OIDC provider the instance is configured with.
+          examples: [acme-ci]
+        service_account:
+          type: string
+          description: The name of the service account to get a token of.
+          examples: [acme-ci]
+        subject_token_type: { type: string, const: 'urn:ietf:params:oauth:token-type:jwt' }
+        subject_token:
+          type: string
+          description: |
+            The OIDC token of the CI run, signed by the provider, with the
+            instance's `base_url` as audience, not expired, and a subject
+            that a binding of the service account matches.
+    OAuthToken:
+      type: object
+      description: |
+        The token response of RFC 6749 section 5.1; a token exchange adds
+        `issued_token_type` (RFC 8693 section 2.2.1).
+      required: [access_token, token_type, expires_in, scope]
+      properties:
+        access_token: { type: string, description: A registry token for `bearerAuth`; an opaque string. }
+        token_type: { type: string, const: Bearer }
+        expires_in: { type: integer, minimum: 1, description: Seconds until the token expires. }
+        scope:
+          type: string
+          description: The space-separated scopes of the token.
+          examples: [addons:read]
+        issued_token_type:
+          type: string
+          description: Only for a token exchange.
+          const: 'urn:ietf:params:oauth:token-type:access_token'
 
     # ------------------------------------------------------------ webhooks
     WebhookPayload:
