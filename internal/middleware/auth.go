@@ -157,19 +157,31 @@ func RegistryAuth(tokens TokenStore, maxLifetime time.Duration, mode config.Mode
 	}
 }
 
+// OptionalToken is RequireToken for a route that also takes another proof:
+// a request without an Authorization header goes on without a principal.
+func OptionalToken(tokens TokenStore, maxLifetime time.Duration, realm, scope string, now func() time.Time) gin.HandlerFunc {
+	requireToken := RequireToken(tokens, maxLifetime, realm, scope, now)
+	return func(c *gin.Context) {
+		if c.GetHeader("Authorization") == "" {
+			return
+		}
+		requireToken(c)
+	}
+}
+
 // RequireToken accepts a request only with a bearer token that has scope and
 // a lifetime of at most maxLifetime.
 func RequireToken(tokens TokenStore, maxLifetime time.Duration, realm, scope string, now func() time.Time) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		header := c.GetHeader("Authorization")
 		if header == "" {
-			abortUnauthorized(c, realm, "", "this registry needs a token")
+			AbortUnauthorized(c, realm, "", "this registry needs a token")
 			return
 		}
 		principal, err := bearerToken(header, tokens, maxLifetime, now())
 		switch {
 		case errors.Is(err, errInvalidToken):
-			abortUnauthorized(c, realm, "invalid_token", "the token is unknown, expired or revoked")
+			AbortUnauthorized(c, realm, "invalid_token", "the token is unknown, expired or revoked")
 		case err != nil:
 			slog.Error("token lookup failed", "err", err)
 			c.Header("Retry-After", "5")
@@ -183,7 +195,8 @@ func RequireToken(tokens TokenStore, maxLifetime time.Duration, realm, scope str
 	}
 }
 
-func abortUnauthorized(c *gin.Context, realm, bearerError, detail string) {
+// AbortUnauthorized answers 401 with a bearer challenge for realm.
+func AbortUnauthorized(c *gin.Context, realm, bearerError, detail string) {
 	challenge := fmt.Sprintf("Bearer realm=%q", realm)
 	if bearerError != "" {
 		challenge += fmt.Sprintf(", error=%q", bearerError)

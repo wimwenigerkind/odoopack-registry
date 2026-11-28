@@ -7,18 +7,25 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 )
 
 // Manual syncs: a user may start syncBurst at once and then one every
 // syncRefill, across all addons; each addon syncs manually at most once per
-// limits.sync_interval, whoever asks. Webhook pushes are not counted: the
-// unique index on active sync jobs already folds them into one pending job
-// per addon.
+// limits.sync_interval, whoever asks.
 const (
 	syncBurst  = 10
 	syncRefill = 30 * time.Second
+)
+
+// Webhooks: a repository, or a token, may deliver webhookBurst at once and
+// then one every webhookRefill. The unique index on active sync jobs already
+// folds pushes into one pending job per addon; the limit bounds the lookups
+// and the work behind a token that sends a flood. Client IPs are no key: the
+// server trusts no proxy, so behind an ingress every request has its address.
+const (
+	webhookBurst  = 30
+	webhookRefill = 2 * time.Second
 )
 
 type bucket struct {
@@ -43,27 +50,28 @@ func take(b bucket, now time.Time, burst int, refill time.Duration) (bucket, tim
 	return b, 0, true
 }
 
-// userLimiter keeps one token bucket per user in this process. Only signed in
-// users reach it, so the map is bounded by the number of accounts. With
-// several web replicas a user gets the burst once per replica; the database
-// interval per addon is the limit that holds across all of them.
-type userLimiter struct {
+// limiter keeps one token bucket per key in this process. The keys are
+// users or webhook senders, so the map is bounded by the number of accounts,
+// tokens and repositories. With several web replicas a key gets the burst
+// once per replica; the database interval per addon is the limit that holds
+// across all of them.
+type limiter[K comparable] struct {
 	mu      sync.Mutex
-	buckets map[uuid.UUID]bucket
+	buckets map[K]bucket
 	now     func() time.Time
 	burst   int
 	refill  time.Duration
 }
 
-func newUserLimiter(burst int, refill time.Duration, now func() time.Time) *userLimiter {
-	return &userLimiter{buckets: map[uuid.UUID]bucket{}, now: now, burst: burst, refill: refill}
+func newLimiter[K comparable](burst int, refill time.Duration, now func() time.Time) *limiter[K] {
+	return &limiter[K]{buckets: map[K]bucket{}, now: now, burst: burst, refill: refill}
 }
 
-func (l *userLimiter) allow(user uuid.UUID) (time.Duration, bool) {
+func (l *limiter[K]) allow(key K) (time.Duration, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	b, wait, ok := take(l.buckets[user], l.now(), l.burst, l.refill)
-	l.buckets[user] = b
+	b, wait, ok := take(l.buckets[key], l.now(), l.burst, l.refill)
+	l.buckets[key] = b
 	return wait, ok
 }
 

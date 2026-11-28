@@ -41,9 +41,9 @@ func TestTakeSpendsTheBurstAndRefills(t *testing.T) {
 	}
 }
 
-func TestUserLimiterKeepsUsersApart(t *testing.T) {
+func TestLimiterKeepsKeysApart(t *testing.T) {
 	now := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
-	l := newUserLimiter(1, time.Minute, func() time.Time { return now })
+	l := newLimiter[uuid.UUID](1, time.Minute, func() time.Time { return now })
 	alice, bob := uuid.New(), uuid.New()
 
 	if _, ok := l.allow(alice); !ok {

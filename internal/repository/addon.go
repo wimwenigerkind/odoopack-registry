@@ -96,30 +96,27 @@ func (r *AddonRepository) Delete(id uuid.UUID) error {
 	})
 }
 
-func (r *AddonRepository) ListByOwnerAndRepoPath(ownerID uuid.UUID, repoPath string) ([]models.Addon, error) {
+func (r *AddonRepository) ListByRepos(repoIDs []uuid.UUID) ([]models.Addon, error) {
 	var addons []models.Addon
-	pattern := "%" + repoPath + "%"
-	err := r.db.
-		Preload("Repo").
-		Joins("Repo").
-		Where(`"Repo".owner_id = ?`, ownerID).
-		Where(`"Repo".git_url LIKE ?`, pattern).
-		Find(&addons).Error
+	if len(repoIDs) == 0 {
+		return addons, nil
+	}
+	err := r.db.Preload("Repo").Where("repo_id IN ?", repoIDs).Find(&addons).Error
 	return addons, err
 }
 
-// ListByServiceAccountAndRepoPath returns the addons of the repository that a
+// ListByServiceAccountAndRepos returns the addons of the repositories that a
 // group of the service account may write.
-func (r *AddonRepository) ListByServiceAccountAndRepoPath(serviceAccountID uuid.UUID, repoPath string) ([]models.Addon, error) {
+func (r *AddonRepository) ListByServiceAccountAndRepos(serviceAccountID uuid.UUID, repoIDs []uuid.UUID) ([]models.Addon, error) {
 	var addons []models.Addon
-	err := r.db.
-		Preload("Repo").
-		Joins("Repo").
-		Joins("JOIN group_addon_accesses gaa ON gaa.addon_id = addons.id AND gaa.role = ?", models.AddonRoleWrite).
+	if len(repoIDs) == 0 {
+		return addons, nil
+	}
+	writable := r.db.Table("group_addon_accesses gaa").
+		Select("gaa.addon_id").
 		Joins("JOIN group_service_accounts gsa ON gsa.group_id = gaa.group_id").
-		Where("gsa.service_account_id = ?", serviceAccountID).
-		Where(`"Repo".git_url LIKE ?`, "%"+repoPath+"%").
-		Find(&addons).Error
+		Where("gaa.role = ? AND gsa.service_account_id = ?", models.AddonRoleWrite, serviceAccountID)
+	err := r.db.Preload("Repo").Where("repo_id IN ? AND id IN (?)", repoIDs, writable).Find(&addons).Error
 	return addons, err
 }
 

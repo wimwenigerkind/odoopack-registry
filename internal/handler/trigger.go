@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/wimwenigerkind/odoopack-registry/internal/middleware"
 	"github.com/wimwenigerkind/odoopack-registry/internal/problem"
 	"github.com/wimwenigerkind/odoopack-registry/internal/repository"
@@ -17,7 +18,7 @@ type TriggerHandler struct {
 	access
 	triggers *repository.SyncTriggerRepository
 	queue    *worker.Queue
-	limiter  *userLimiter
+	limiter  *limiter[uuid.UUID]
 	interval time.Duration
 }
 
@@ -26,7 +27,7 @@ func NewTriggerHandler(addons *repository.AddonRepository, groups *repository.Gr
 		access:   access{addons: addons, groups: groups, users: users},
 		triggers: triggers,
 		queue:    queue,
-		limiter:  newUserLimiter(syncBurst, syncRefill, time.Now),
+		limiter:  newLimiter[uuid.UUID](syncBurst, syncRefill, time.Now),
 		interval: interval,
 	}
 }

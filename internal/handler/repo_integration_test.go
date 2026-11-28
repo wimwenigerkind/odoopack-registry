@@ -54,7 +54,7 @@ func TestAdminManagesForeignRepo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := NewRepoHandler(repos, repository.NewAddonRepository(db), repository.NewGroupRepository(db), users, repository.NewIntegrationRepository(db, nil), "private")
+	h := NewRepoHandler(repos, repository.NewAddonRepository(db), repository.NewGroupRepository(db), users, repository.NewIntegrationRepository(db, nil), repository.NewWebhookSecretRepository(db, nil), "private")
 	r := gin.New()
 	r.Use(problem.Handler(slog.New(slog.DiscardHandler)))
 	requireAuth := middleware.RequireAuth(sessions, users)
@@ -138,7 +138,7 @@ func TestRepoListsAddonVersions(t *testing.T) {
 	}
 	users := repository.NewUserRepository(db)
 	h := NewRepoHandler(repository.NewRepoRepository(db), repository.NewAddonRepository(db), repository.NewGroupRepository(db),
-		users, repository.NewIntegrationRepository(db, nil), "private")
+		users, repository.NewIntegrationRepository(db, nil), repository.NewWebhookSecretRepository(db, nil), "private")
 	r := gin.New()
 	r.Use(problem.Handler(slog.New(slog.DiscardHandler)))
 	r.GET("/repos/:id", middleware.RequireAuth(sessions, users), h.Get)

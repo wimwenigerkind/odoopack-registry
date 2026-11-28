@@ -15,6 +15,7 @@ import (
 	"github.com/wimwenigerkind/odoopack-registry/internal/apitoken"
 	"github.com/wimwenigerkind/odoopack-registry/internal/auth"
 	"github.com/wimwenigerkind/odoopack-registry/internal/config"
+	"github.com/wimwenigerkind/odoopack-registry/internal/crypto"
 	"github.com/wimwenigerkind/odoopack-registry/internal/database"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
 	"github.com/wimwenigerkind/odoopack-registry/internal/storage"
@@ -55,6 +56,10 @@ func newEnvDeps(t *testing.T, mode config.Mode, change func(*Deps)) *env {
 	if err := database.Migrate(t.Context(), db, nil); err != nil {
 		t.Fatal(err)
 	}
+	cipher, err := crypto.NewCipher(make([]byte, crypto.KeySize))
+	if err != nil {
+		t.Fatal(err)
+	}
 	store, err := storage.NewLocalStorage(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -65,6 +70,7 @@ func newEnvDeps(t *testing.T, mode config.Mode, change func(*Deps)) *env {
 	e := &env{t: t, db: db, sessions: sessions, states: states}
 	d := Deps{
 		DB:       db,
+		Cipher:   cipher,
 		Storage:  store,
 		Auth:     auth.NewRegistry(nil),
 		States:   states,

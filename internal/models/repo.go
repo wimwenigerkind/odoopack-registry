@@ -13,4 +13,6 @@ type Repo struct {
 	IntegrationID *uuid.UUID        `gorm:"type:uuid;index" json:"integration_id,omitempty"`
 	Integration   *OAuthIntegration `gorm:"foreignKey:IntegrationID" json:"integration,omitempty"`
 	Addons        []Addon           `json:"addons,omitempty"`
+	// WebhookSecret is sealed; empty means the webhook takes a bearer token.
+	WebhookSecret string `gorm:"not null;default:''" json:"-"`
 }

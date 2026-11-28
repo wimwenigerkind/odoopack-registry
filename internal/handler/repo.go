@@ -3,11 +3,13 @@ package handler
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/wimwenigerkind/odoopack-registry/internal/apitoken"
 	"github.com/wimwenigerkind/odoopack-registry/internal/auth"
 	"github.com/wimwenigerkind/odoopack-registry/internal/config"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
@@ -20,10 +22,11 @@ type RepoHandler struct {
 	access
 	repos        *repository.RepoRepository
 	integrations *repository.IntegrationRepository
+	secrets      *repository.WebhookSecretRepository
 }
 
-func NewRepoHandler(repos *repository.RepoRepository, addons *repository.AddonRepository, groups *repository.GroupRepository, users *repository.UserRepository, integrations *repository.IntegrationRepository, mode config.Mode) *RepoHandler {
-	return &RepoHandler{access: access{addons: addons, groups: groups, users: users, mode: mode}, repos: repos, integrations: integrations}
+func NewRepoHandler(repos *repository.RepoRepository, addons *repository.AddonRepository, groups *repository.GroupRepository, users *repository.UserRepository, integrations *repository.IntegrationRepository, secrets *repository.WebhookSecretRepository, mode config.Mode) *RepoHandler {
+	return &RepoHandler{access: access{addons: addons, groups: groups, users: users, mode: mode}, repos: repos, integrations: integrations, secrets: secrets}
 }
 
 func (h *RepoHandler) Get(c *gin.Context) {
@@ -57,20 +60,25 @@ func (h *RepoHandler) respond(c *gin.Context, repo *models.Repo) {
 		c.Error(internal(err))
 		return
 	}
-	if !manager {
+	resp := repoResponse{Repo: repo, CanManage: manager}
+	if manager {
+		resp.WebhookSecretSet = new(repo.WebhookSecret != "")
+	} else {
 		repo.IntegrationID = nil
 		repo.Integration = nil
 	}
 	sanitizeOwner(repo.Owner)
 
-	c.JSON(http.StatusOK, repoResponse{Repo: repo, CanManage: manager})
+	c.JSON(http.StatusOK, resp)
 }
 
 // repoResponse tells the frontend whether to offer the settings and deletion
-// of the repository, the same as addonResponse does for an addon.
+// of the repository, the same as addonResponse does for an addon, and to a
+// manager whether the webhook has to be signed.
 type repoResponse struct {
 	*models.Repo
-	CanManage bool `json:"can_manage"`
+	CanManage        bool  `json:"can_manage"`
+	WebhookSecretSet *bool `json:"webhook_secret_set,omitempty"`
 }
 
 func (h *RepoHandler) ListMine(c *gin.Context) {
@@ -210,6 +218,57 @@ func (h *RepoHandler) Delete(c *gin.Context) {
 		return
 	}
 	if err := lookup(h.repos.Delete(repo.ID), "repo not found"); err != nil {
+		c.Error(err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// RotateWebhookSecret answers with the new secret, the only time it is shown.
+// The old one stops working at once.
+func (h *RepoHandler) RotateWebhookSecret(c *gin.Context) {
+	if _, err := currentUser(c); err != nil {
+		c.Error(err)
+		return
+	}
+	repo, err := h.repo(c, h.repos, manageRight)
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	secret, err := apitoken.Generate(apitoken.WebhookSecretPrefix)
+	if err != nil {
+		c.Error(internal(err))
+		return
+	}
+	err = h.secrets.Set(repo.ID, secret)
+	if errors.Is(err, repository.ErrNoCipher) {
+		c.Error(problem.New(problem.Conflict, "webhook secrets need integrations.encryption_key to be configured"))
+		return
+	}
+	if err := lookup(err, "repo not found"); err != nil {
+		c.Error(err)
+		return
+	}
+	c.JSON(http.StatusOK, webhookSecretResponse{Secret: secret})
+}
+
+type webhookSecretResponse struct {
+	Secret string `json:"secret"`
+}
+
+// DeleteWebhookSecret lets the webhook take a token again.
+func (h *RepoHandler) DeleteWebhookSecret(c *gin.Context) {
+	if _, err := currentUser(c); err != nil {
+		c.Error(err)
+		return
+	}
+	repo, err := h.repo(c, h.repos, manageRight)
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	if err := lookup(h.secrets.Clear(repo.ID), "repo not found"); err != nil {
 		c.Error(err)
 		return
 	}

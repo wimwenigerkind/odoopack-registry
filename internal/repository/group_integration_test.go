@@ -144,7 +144,7 @@ func TestServiceAccountGrants(t *testing.T) {
 		t.Errorf("visible = %v, want %v", visible, want)
 	}
 
-	synced, err := addons.ListByServiceAccountAndRepoPath(account.ID, "acme/addons")
+	synced, err := addons.ListByServiceAccountAndRepos(account.ID, []uuid.UUID{repo.ID})
 	if err != nil {
 		t.Fatal(err)
 	}

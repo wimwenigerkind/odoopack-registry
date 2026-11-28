@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -137,4 +138,52 @@ func blockedAddr(addr netip.Addr) bool {
 		addr.IsMulticast() ||
 		cgnat.Contains(addr) ||
 		thisNetwork.Contains(addr)
+}
+
+// RepoLocation is where a repository lives, the same for every URL of it:
+// the host in lower case without port, and the path without slashes around
+// it and without the .git suffix. The path keeps its case.
+type RepoLocation struct {
+	Host string
+	Path string
+}
+
+// ParseRepoLocation accepts the https, http, ssh and git URLs and the scp
+// form that a forge reports for a repository.
+func ParseRepoLocation(raw string) (RepoLocation, bool) {
+	s := strings.TrimSpace(raw)
+	if !strings.Contains(s, "://") {
+		m := scpStyleRe.FindStringSubmatch(s)
+		if m == nil {
+			return RepoLocation{}, false
+		}
+		s = "ssh://" + m[1] + "@" + m[2] + "/" + m[3]
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.Hostname() == "" {
+		return RepoLocation{}, false
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "https", "http", "ssh", "git":
+	default:
+		return RepoLocation{}, false
+	}
+	path, ok := RepoPath(u.Path)
+	if !ok {
+		return RepoLocation{}, false
+	}
+	return RepoLocation{Host: strings.ToLower(strings.TrimRight(u.Hostname(), ".")), Path: path}, true
+}
+
+// RepoPath is the path part of RepoLocation, for a full name like
+// acme/addons. It needs at least an owner and a name.
+func RepoPath(raw string) (string, bool) {
+	path := strings.Trim(raw, "/")
+	path = strings.TrimSuffix(path, ".git")
+	path = strings.TrimRight(path, "/")
+	parts := strings.Split(path, "/")
+	if len(parts) < 2 || slices.Contains(parts, "") {
+		return "", false
+	}
+	return path, true
 }

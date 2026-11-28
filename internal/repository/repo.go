@@ -45,6 +45,22 @@ func (r *RepoRepository) GetByID(id uuid.UUID) (*models.Repo, error) {
 	return &repo, nil
 }
 
+// ListByGitURLContaining returns the repositories whose git URL contains one
+// of the paths, ignoring case. It is a prefilter: the caller matches the
+// parsed URL exactly.
+func (r *RepoRepository) ListByGitURLContaining(paths []string) ([]models.Repo, error) {
+	if len(paths) == 0 {
+		return nil, nil
+	}
+	q := r.db.Where("1 = 0")
+	for _, p := range paths {
+		q = q.Or("strpos(lower(git_url), lower(?)) > 0", p)
+	}
+	var repos []models.Repo
+	err := r.db.Where(q).Find(&repos).Error
+	return repos, err
+}
+
 func (r *RepoRepository) ListByOwner(ownerID uuid.UUID) ([]models.Repo, error) {
 	var repos []models.Repo
 	err := r.db.

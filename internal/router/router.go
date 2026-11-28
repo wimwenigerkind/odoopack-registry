@@ -60,6 +60,7 @@ func New(d Deps) (*gin.Engine, error) {
 	serviceAccountRepo := repository.NewServiceAccountRepository(d.DB)
 	syncTriggerRepo := repository.NewSyncTriggerRepository(d.DB)
 	integrationRepo := repository.NewIntegrationRepository(d.DB, d.Cipher)
+	webhookSecretRepo := repository.NewWebhookSecretRepository(d.DB, d.Cipher)
 	deviceRepo := repository.NewDeviceAuthorizationRepository(d.DB)
 	bindingRepo := repository.NewWorkloadIdentityBindingRepository(d.DB)
 	queue := worker.NewQueue(d.DB)
@@ -67,7 +68,7 @@ func New(d Deps) (*gin.Engine, error) {
 	maxTokenLifetime := tokenissuer.Days(d.Tokens.MaxLifetimeDays)
 
 	addons := handler.NewAddonHandler(addonRepo, repoRepo, versionRepo, groupRepo, userRepo, integrationRepo, d.Storage, d.Mode)
-	repos := handler.NewRepoHandler(repoRepo, addonRepo, groupRepo, userRepo, integrationRepo, d.Mode)
+	repos := handler.NewRepoHandler(repoRepo, addonRepo, groupRepo, userRepo, integrationRepo, webhookSecretRepo, d.Mode)
 	downloads := handler.NewDownloadHandler(addonRepo, versionRepo, groupRepo, userRepo, d.Storage, d.Mode)
 	triggers := handler.NewTriggerHandler(addonRepo, groupRepo, userRepo, syncTriggerRepo, queue, d.Limits.SyncInterval)
 	registry := handler.NewRegistryHandler(addonRepo, groupRepo, userRepo, integrationRepo, d.Auth, d.Storage, d.Mode, d.BaseURL, git.SizeLimits{Clone: d.Limits.CloneMaxSize, Zip: d.Limits.ZipMaxSize})
@@ -77,7 +78,7 @@ func New(d Deps) (*gin.Engine, error) {
 	tokens := handler.NewTokenHandler(tokenRepo, issuer)
 	serviceAccounts := handler.NewServiceAccountHandler(serviceAccountRepo, groupRepo, tokenRepo, issuer)
 	integrations := handler.NewIntegrationHandler(d.Auth, d.States, integrationRepo, d.CookieSecure)
-	webhooks := handler.NewWebhookHandler(addonRepo, queue)
+	webhooks := handler.NewWebhookHandler(repoRepo, webhookSecretRepo, addonRepo, queue, d.BaseURL, now)
 	devices := handler.NewDeviceHandler(deviceRepo, issuer, d.BaseURL, now)
 	workloads := handler.NewWorkloadIdentityHandler(serviceAccountRepo, bindingRepo, tokenRepo, issuer, d.WorkloadIdentity, now)
 
@@ -104,7 +105,8 @@ func New(d Deps) (*gin.Engine, error) {
 	requireAdmin := middleware.RequireAdmin(d.Sessions, userRepo)
 	optionalAuth := middleware.OptionalAuth(d.Sessions, userRepo)
 	registryAuth := middleware.RegistryAuth(tokenRepo, maxTokenLifetime, d.Mode, d.BaseURL, now)
-	webhookAuth := middleware.RequireToken(tokenRepo, maxTokenLifetime, d.BaseURL, apitoken.ScopeAddonsSync, now)
+	// The webhook also takes a signature instead, which the handler checks.
+	webhookAuth := middleware.OptionalToken(tokenRepo, maxTokenLifetime, d.BaseURL, apitoken.ScopeAddonsSync, now)
 	sameOrigin := middleware.SameOrigin(append([]string{d.BaseURL}, d.Origins...))
 
 	api := r.Group("/api/v1", sameOrigin, problem.Handler(d.Log))
@@ -124,6 +126,8 @@ func New(d Deps) (*gin.Engine, error) {
 		api.GET("/repos/:id", optionalAuth, repos.Get)
 		api.PATCH("/repos/:id", requireAuth, repos.Update)
 		api.DELETE("/repos/:id", requireAuth, repos.Delete)
+		api.POST("/repos/:id/webhook-secret", requireAuth, repos.RotateWebhookSecret)
+		api.DELETE("/repos/:id/webhook-secret", requireAuth, repos.DeleteWebhookSecret)
 		api.GET("/me/repos", requireAuth, repos.ListMine)
 
 		api.POST("/me/tokens", requireAuth, tokens.Create)

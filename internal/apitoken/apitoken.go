@@ -16,6 +16,8 @@ const (
 	// WorkloadPrefix marks the short-lived service account tokens that a CI
 	// job gets by workload identity.
 	WorkloadPrefix = "odp_wlt_"
+	// WebhookSecretPrefix marks the secret a forge signs webhooks with.
+	WebhookSecretPrefix = "odp_whs_" //nolint:gosec // a prefix, no credential
 )
 
 const (
