@@ -1,5 +1,5 @@
-import { CircleAlert, Package } from "lucide-react"
-import { Link, Navigate, useSearchParams } from "react-router"
+import { CircleAlert } from "lucide-react"
+import { Navigate, useSearchParams } from "react-router"
 import {
   Alert,
   AlertDescription,
@@ -8,6 +8,7 @@ import {
 } from "@/components/ui"
 import { useMe } from "@/hooks/auth/use-me"
 import { useProviders } from "@/hooks/auth/use-providers"
+import { AuthHeader } from "@/layouts/auth"
 import { BACKEND_BASE } from "@/lib/api"
 import { flowErrorMessage } from "@/lib/flow-errors"
 import { cn } from "@/lib/utils"
@@ -34,56 +35,35 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center bg-background px-4">
-      <div className="w-full max-w-sm">
-        <Link
-          to="/"
-          className="mb-8 flex items-center justify-center gap-2 text-lg font-semibold"
-        >
-          <Package className="size-6 text-primary" />
-          Odoopack
-        </Link>
-
-        <div className="mb-6 flex flex-col gap-1 text-center">
-          <h1 className="text-xl font-semibold tracking-tight">Sign in</h1>
-          <p className="text-sm text-muted-foreground">
-            Continue with one of the providers below.
+    <>
+      <AuthHeader title="Sign in" description="Continue with one of the providers below." />
+      {error && (
+        <Alert variant="destructive">
+          <CircleAlert />
+          <AlertDescription>{flowErrorMessage(error)}</AlertDescription>
+        </Alert>
+      )}
+      <div className="flex flex-col gap-2">
+        {isLoading ? (
+          <div className="flex justify-center py-4">
+            <Spinner />
+          </div>
+        ) : providers.length === 0 ? (
+          <p className="text-center text-sm text-muted-foreground">
+            No login providers configured.
           </p>
-        </div>
-        {error && (
-          <Alert variant="destructive" className="mb-4">
-            <CircleAlert />
-            <AlertDescription>{flowErrorMessage(error)}</AlertDescription>
-          </Alert>
+        ) : (
+          providers.map((p) => (
+            <a
+              key={p.name}
+              href={providerLoginHref(p.name, returnTo)}
+              className={cn(buttonVariants({ variant: "secondary" }), "w-full")}
+            >
+              Continue with <span className="capitalize">{p.name}</span>
+            </a>
+          ))
         )}
-        <div className="flex flex-col gap-2">
-          {isLoading ? (
-            <div className="flex justify-center py-4">
-              <Spinner />
-            </div>
-          ) : providers.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No login providers configured.
-            </p>
-          ) : (
-            providers.map((p) => (
-              <a
-                key={p.name}
-                href={providerLoginHref(p.name, returnTo)}
-                className={cn(buttonVariants({ variant: "secondary" }), "w-full")}
-              >
-                Continue with <span className="capitalize">{p.name}</span>
-              </a>
-            ))
-          )}
-        </div>
-
-        <p className="mt-6 text-center text-sm text-muted-foreground">
-          <Link to="/" className="hover:text-foreground">
-            Back to home
-          </Link>
-        </p>
       </div>
-    </div>
+    </>
   )
 }

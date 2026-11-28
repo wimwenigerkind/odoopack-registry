@@ -1,6 +1,7 @@
 import HomePage from "@/pages/home.tsx";
 import {createBrowserRouter, RouterProvider} from "react-router";
 import RootLayout from "@/layouts/root.tsx";
+import AuthLayout from "@/layouts/auth.tsx";
 import AddonDetailPage from "@/pages/addon-detail.tsx";
 import { AddonDetailsTab } from "@/pages/addon-detail/details-tab.tsx";
 import { AddonReadmeTab } from "@/pages/addon-detail/readme-tab.tsx";
@@ -27,7 +28,12 @@ import { GroupServiceAccountsTab } from "@/pages/admin/group-detail/service-acco
 import { RequireAdmin } from "@/components/require-admin";
 
 const router = createBrowserRouter([
-  { path: "/login", element: <LoginPage/> },
+  {
+    element: <AuthLayout/>,
+    children: [
+      { path: "/login", element: <LoginPage/> },
+    ],
+  },
   {
     element: <RootLayout/>,
     children: [

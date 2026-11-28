@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "react-router"
 import { api } from "@/lib/api"
 
-export function useLogout() {
+export function useLogout(to = "/") {
   const qc = useQueryClient()
   const navigate = useNavigate()
 
@@ -10,7 +10,7 @@ export function useLogout() {
     mutationFn: () => api<void>("/auth/logout", { method: "POST" }),
     onSuccess: () => {
       qc.removeQueries()
-      navigate("/")
+      navigate(to)
     },
   })
 }
