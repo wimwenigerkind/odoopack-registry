@@ -97,7 +97,7 @@ worker:
     enabled: true
     maxUnavailable: 1
 
-# Static frontend served by nginx.
+# Static frontend served by Caddy.
 frontend:
   enabled: true
   image:
@@ -116,13 +116,13 @@ frontend:
       cpu: 200m
       memory: 128Mi
       ephemeral-storage: 128Mi
-  # nginx keeps its pid file and temp files in /tmp.
+  # Caddy keeps its lock and storage files in /tmp.
   tmpSizeLimit: 64Mi
-  # The unprivileged nginx image runs as 101:101.
+  # The distroless image runs as nonroot, 65532:65532.
   podSecurityContext:
     runAsNonRoot: true
-    runAsUser: 101
-    runAsGroup: 101
+    runAsUser: 65532
+    runAsGroup: 65532
     seccompProfile:
       type: RuntimeDefault
   securityContext:

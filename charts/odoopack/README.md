@@ -35,10 +35,10 @@ Non-secret settings live under `config` and are rendered into a `config.yaml` th
 | `image.tag` | chart appVersion | Backend image tag |
 | `frontend.image.repository` | `wimwenigerkind/odoopack-registry-frontend` | Frontend image |
 | `frontend.enabled` | `true` | Deploy the frontend |
-| `frontend.port` | `8080` | Port the unprivileged nginx listens on; the frontend Service stays on port 80 |
+| `frontend.port` | `8080` | Port Caddy listens on; the frontend Service stays on port 80 |
 | `frontend.resources` | see [Resources](#resources) | Resources of the frontend container |
 | `frontend.tmpSizeLimit` | `64Mi` | `sizeLimit` of the frontend's `/tmp` emptyDir |
-| `frontend.podSecurityContext` | see [Security](#security) | Pod securityContext of the frontend pods (uid `101`) |
+| `frontend.podSecurityContext` | see [Security](#security) | Pod securityContext of the frontend pods (uid `65532`) |
 | `frontend.securityContext` | see [Security](#security) | Container securityContext of the frontend |
 | `web.replicaCount` | `1` | Web replicas |
 | `web.autoscaling.enabled` | `false` | HPA for the web deployment |
@@ -93,16 +93,16 @@ The backend image (web, worker, migrate) runs as uid and gid `65532`. It writes 
 - `/tmp` (`os.TempDir()`, override with `TMPDIR`): the worker's clones and zips, up to `limits.clone_max_size` plus `limits.zip_max_size` per running job; web rebuilds missing pinned zips and may buffer request bodies there. The chart mounts an `emptyDir` here, see [Temp space](#temp-space).
 - `storage.local.root` (default `./data/storage`, so `/data/data/storage`): only with the `local` storage driver. Mount a volume at that path; the directory in the image belongs to uid `65532`.
 
-`HOME` is `/tmp` and git reads neither a system nor a global config (`GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null`), so git needs no writable home directory. `/data/config.yaml` is read only.
+`/data/config.yaml` is read only.
 
-The frontend image is the unprivileged nginx (uid `101`) listening on `8080`. It writes its pid file and temp files to `/tmp`, where the chart mounts an `emptyDir` of `frontend.tmpSizeLimit`.
+The frontend image is Caddy as uid and gid `65532` listening on `8080`. It writes its lock and storage files to `/tmp`, where the chart mounts an `emptyDir` of `frontend.tmpSizeLimit`.
 
 ### Security
 
 Every pod runs with the restricted Pod Security Standard in mind:
 
 ```yaml
-podSecurityContext:            # web and worker; frontend.podSecurityContext uses 101
+podSecurityContext:            # web and worker; frontend.podSecurityContext is the same
   runAsNonRoot: true
   runAsUser: 65532
   runAsGroup: 65532
