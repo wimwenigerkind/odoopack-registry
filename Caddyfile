@@ -1,0 +1,71 @@
+# The ingress in front terminates TLS. The root filesystem is read-only, so
+# the storage Caddy locks and cleans at start lives in the /tmp volume.
+{
+	admin off
+	persist_config off
+	auto_https off
+	storage file_system /tmp/caddy
+}
+
+# On every response, errors included.
+# style-src needs 'unsafe-inline' because sonner injects a <style> element
+# and Base UI sets style attributes at runtime.
+# img-src allows any https origin for Gravatar and for images that addon
+# READMEs embed from anywhere (badges, screenshots); the README HTML is
+# sanitized by the backend.
+# font-src needs data: because Vite inlines the smallest font subsets.
+# connect-src assumes the api on the same origin; a build with
+# VITE_BACKEND_BASE_URL pointing elsewhere has to add that origin here.
+(security) {
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		# Browsers honour this only when it arrives over https, i.e. from the ingress.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		-Server
+	}
+}
+
+# Unprivileged user, so no port below 1024.
+:8080 {
+	root * /srv
+	encode zstd gzip
+	import security
+
+	# The api has its own ingress path; reaching this server means a wrong route.
+	handle /api/* {
+		header Cache-Control no-store
+		respond 404
+	}
+
+	# Vite writes a content hash into every name under /assets/, so those never
+	# go stale. A missing one is a stale reference, not an app route, so it
+	# must not fall back to index.html.
+	handle /assets/* {
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# Client side routing: every page is index.html, which names the assets of
+	# this release and must not be cached. Other files in public/ keep an hour.
+	# route keeps the written order, so the header sees the rewritten path.
+	handle {
+		route {
+			try_files {path} /index.html
+			header Cache-Control "public, max-age=3600"
+			@entry path / /index.html
+			header @entry Cache-Control no-cache
+			file_server
+		}
+	}
+
+	# A missing asset must not be cached for a year like the real one.
+	handle_errors {
+		import security
+		header Cache-Control no-store
+		respond "{err.status_code} {err.status_text}"
+	}
+}

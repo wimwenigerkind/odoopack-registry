@@ -22,4 +22,4 @@ tsconfig*.json
 eslint.config.js
 components.json
 frontend.Dockerfile
-nginx.conf
+Caddyfile
