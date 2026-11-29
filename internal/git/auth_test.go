@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
-	"os/exec"
 	"strings"
 	"sync"
 	"testing"
@@ -19,10 +18,8 @@ import (
 // is the provider's own host. The test server is Forgejo's base_url, so
 // GitHub and Bitbucket must not send their tokens to it.
 func TestFailedCloneKeepsTokenOut(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git not installed")
-	}
 	git.SkipRemoteCheck(t)
+	git.TrustAnyTLS(t)
 	limits := git.SizeLimits{Clone: 64 << 20, Zip: 16 << 20}
 
 	var mu sync.Mutex
@@ -31,7 +28,6 @@ func TestFailedCloneKeepsTokenOut(t *testing.T) {
 		mu.Lock()
 		seen = append(seen, r.Header.Get("Authorization"))
 		mu.Unlock()
-		// 403 rather than 401, so git does not fall back to a credential helper.
 		http.Error(w, "forbidden", http.StatusForbidden)
 	}))
 	defer srv.Close()
@@ -53,12 +49,6 @@ func TestFailedCloneKeepsTokenOut(t *testing.T) {
 	for _, p := range providers {
 		t.Run(p.name, func(t *testing.T) {
 			remote := p.provider.AuthenticateGitRemote(srv.URL+"/o/r.git", token)
-			env := append(remote.Env,
-				"GIT_SSL_NO_VERIFY=1",
-				"GIT_TERMINAL_PROMPT=0",
-				"GIT_CONFIG_NOSYSTEM=1",
-				"GIT_CONFIG_GLOBAL=/dev/null",
-			)
 
 			mu.Lock()
 			seen = nil
@@ -66,9 +56,9 @@ func TestFailedCloneKeepsTokenOut(t *testing.T) {
 
 			ctx := context.Background()
 
-			_, lsErr := git.LsRemote(ctx, remote.URL, env)
-			_, cloneErr := git.CloneAndZip(ctx, remote.URL, env, "refs/heads/main", "0123456789abcdef0123456789abcdef01234567", "r", "", limits)
-			_, fetchErr := git.CloneAndZipAtSHA(ctx, remote.URL, env, "0123456789abcdef0123456789abcdef01234567", "r", "", limits)
+			_, lsErr := git.LsRemote(ctx, remote.URL, remote.Credentials)
+			_, cloneErr := git.CloneAndZip(ctx, remote.URL, remote.Credentials, "refs/heads/main", "0123456789abcdef0123456789abcdef01234567", "r", "", limits)
+			_, fetchErr := git.CloneAndZipAtSHA(ctx, remote.URL, remote.Credentials, "0123456789abcdef0123456789abcdef01234567", "r", "", limits)
 			for _, err := range []error{lsErr, cloneErr, fetchErr} {
 				if err == nil {
 					t.Fatal("want an error from a forbidden remote")

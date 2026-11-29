@@ -1,13 +1,18 @@
 package git
 
 import (
-	"bufio"
-	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
+
+	gogit "github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/config"
+	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/go-git/go-git/v5/plumbing/transport"
+	"github.com/go-git/go-git/v5/storage/memory"
 )
 
 type RefType string
@@ -31,13 +36,17 @@ func (r Ref) FullName() string {
 	return "refs/tags/" + r.Name
 }
 
-func LsRemote(ctx context.Context, url string, env []string) ([]Ref, error) {
+func LsRemote(ctx context.Context, url string, creds *Credentials) ([]Ref, error) {
 	if err := checkRemote(ctx, url); err != nil {
 		return nil, err
 	}
-	out, err := outputGit(ctx, "", env, "ls-remote", "--tags", "--heads", url)
+	remote := gogit.NewRemote(memory.NewStorage(), &config.RemoteConfig{Name: "origin", URLs: []string{url}})
+	listed, err := remote.ListContext(ctx, &gogit.ListOptions{Auth: creds.authMethod(), PeelingOption: gogit.AppendPeeled})
+	if errors.Is(err, transport.ErrEmptyRemoteRepository) {
+		return nil, nil
+	}
 	if err != nil {
-		return nil, fmt.Errorf("git ls-remote: %w", err)
+		return nil, fmt.Errorf("git ls-remote: %w", withCause(ctx, err))
 	}
 
 	type tagEntry struct {
@@ -47,14 +56,11 @@ func LsRemote(ctx context.Context, url string, env []string) ([]Ref, error) {
 	tags := map[string]*tagEntry{}
 	var refs []Ref
 
-	scanner := bufio.NewScanner(bytes.NewReader(out))
-	for scanner.Scan() {
-		line := scanner.Text()
-		fields := strings.Fields(line)
-		if len(fields) != 2 {
+	for _, r := range listed {
+		if r.Type() != plumbing.HashReference {
 			continue
 		}
-		sha, ref := fields[0], fields[1]
+		sha, ref := r.Hash().String(), r.Name().String()
 		switch {
 		case strings.HasPrefix(ref, "refs/heads/"):
 			refs = append(refs, Ref{
@@ -82,9 +88,7 @@ func LsRemote(ctx context.Context, url string, env []string) ([]Ref, error) {
 			}
 		}
 	}
-	if err := scanner.Err(); err != nil {
-		return nil, err
-	}
+	slices.SortFunc(refs, func(a, b Ref) int { return strings.Compare(a.Name, b.Name) })
 
 	for _, name := range slices.Sorted(maps.Keys(tags)) {
 		e := tags[name]

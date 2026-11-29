@@ -6,14 +6,14 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"net/http/cgi"
-	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	gogit "github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/config"
 )
 
 // testLimits are small enough that a test repository can cross them.
@@ -85,15 +85,13 @@ func randomContent(t *testing.T, n int) string {
 }
 
 func TestWriteArchiveFailsAboveTheLimit(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git not installed")
-	}
 	// Random bytes do not compress, so the zip is larger than the file.
 	dir := commitRepo(t, map[string]string{"static/blob.bin": randomContent(t, 64<<10)})
+	commit, tree := treeAt(t, dir, "main", "")
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
 
-	_, _, err := writeArchive(context.Background(), dir, "acme", "main", 16<<10)
+	_, _, err := writeArchive(context.Background(), tree, commit.Committer.When, "acme", 16<<10)
 	if !errors.Is(err, ErrZipTooLarge) {
 		t.Fatalf("err = %v, want ErrZipTooLarge", err)
 	}
@@ -108,7 +106,7 @@ func TestWriteArchiveFailsAboveTheLimit(t *testing.T) {
 		t.Errorf("left %s in the temp directory", e.Name())
 	}
 
-	name, size, err := writeArchive(context.Background(), dir, "acme", "main", 1<<20)
+	name, size, err := writeArchive(context.Background(), tree, commit.Committer.When, "acme", 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,41 +116,18 @@ func TestWriteArchiveFailsAboveTheLimit(t *testing.T) {
 	}
 }
 
-// serveRepo serves the repository in dir over https through git's own smart
-// http backend, the way a forge would.
-func serveRepo(t *testing.T, dir string) (url string, env []string) {
-	t.Helper()
-	execPath, err := exec.Command("git", "--exec-path").Output()
-	if err != nil {
-		t.Skip("git not installed")
-	}
-	srv := httptest.NewTLSServer(&cgi.Handler{
-		Path: filepath.Join(strings.TrimSpace(string(execPath)), "git-http-backend"),
-		Env:  []string{"GIT_PROJECT_ROOT=" + dir, "GIT_HTTP_EXPORT_ALL=1"},
-	})
-	t.Cleanup(srv.Close)
-	SkipRemoteCheck(t)
-	return srv.URL + "/.git", []string{
-		"GIT_SSL_NO_VERIFY=1",
-		"GIT_CONFIG_NOSYSTEM=1",
-		"GIT_CONFIG_GLOBAL=/dev/null",
-	}
-}
-
 func TestCloneAndZipWithoutCheckout(t *testing.T) {
 	dir := commitRepo(t, map[string]string{
 		"acme_addon/__manifest__.py": testManifest,
 		"acme_addon/README.md":       "# Acme\n",
 	})
-	if err := runGit(context.Background(), dir, nil, "tag", "17.0.1.0.0"); err != nil {
-		t.Fatal(err)
-	}
-	url, env := serveRepo(t, dir)
-	sha := revParse(t, dir, "HEAD")
+	runGit(t, dir, "tag", "17.0.1.0.0")
+	url := serveRepo(t, dir, false)
+	sha := runGit(t, dir, "rev-parse", "HEAD")
 
 	for _, ref := range []string{"refs/heads/main", "refs/tags/17.0.1.0.0"} {
 		t.Run(ref, func(t *testing.T) {
-			res, err := CloneAndZip(context.Background(), url, env, ref, sha, "acme_addon", "acme_addon", testLimits)
+			res, err := CloneAndZip(context.Background(), url, nil, ref, sha, "acme_addon", "acme_addon", testLimits)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -178,12 +153,19 @@ func TestCloneAndZipWithoutCheckout(t *testing.T) {
 
 func TestCloneWatchdogStopsALargeClone(t *testing.T) {
 	dir := commitRepo(t, map[string]string{"static/blob.bin": randomContent(t, 2<<20)})
-	url, env := serveRepo(t, dir)
+	url := serveRepo(t, dir, false)
 
 	tmp := t.TempDir()
+	repo, err := gogit.PlainInit(filepath.Join(tmp, "src"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.CreateRemote(&config.RemoteConfig{Name: "origin", URLs: []string{url}}); err != nil {
+		t.Fatal(err)
+	}
 	ctx, done := watchSize(context.Background(), tmp, 256<<10)
-	cloneErr := runGit(ctx, "", env, "clone", "--depth", "1", "--no-checkout", url, filepath.Join(tmp, "src"))
+	fetchErr := fetch(ctx, repo, nil, 1, "+refs/heads/main:refs/heads/main")
 	if err := done(); !errors.Is(err, ErrCloneTooLarge) {
-		t.Errorf("done() = %v (clone: %v), want ErrCloneTooLarge", err, cloneErr)
+		t.Errorf("done() = %v (fetch: %v), want ErrCloneTooLarge", err, fetchErr)
 	}
 }

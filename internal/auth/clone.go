@@ -2,13 +2,13 @@ package auth
 
 import (
 	"context"
-	"encoding/base64"
 	"fmt"
 	"net/url"
 	"regexp"
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/wimwenigerkind/odoopack-registry/internal/git"
 	"github.com/wimwenigerkind/odoopack-registry/internal/models"
 )
 
@@ -17,29 +17,17 @@ type IntegrationStore interface {
 	RefreshTokensWithLock(ctx context.Context, id uuid.UUID, refresh func(*models.OAuthIntegration) (bool, error)) (*models.OAuthIntegration, error)
 }
 
-// GitRemote is a clone URL without credentials plus the environment git
-// needs to authenticate against it. The token travels as a config value in
-// the environment, so it shows up neither in the URL, in git's error output,
-// nor in the process arguments.
+// GitRemote is a clone URL without credentials plus the credentials to
+// authenticate against it, so the token shows up neither in the URL nor in an
+// error that quotes it.
 type GitRemote struct {
-	URL string
-	Env []string
+	URL         string
+	Credentials *git.Credentials
 }
 
-// basicAuthRemote scopes the header to the remote's origin, so git does not
-// send it on to another host.
 func basicAuthRemote(u *url.URL, username, password string) GitRemote {
 	u.User = nil
-	origin := u.Scheme + "://" + u.Host + "/"
-	credentials := base64.StdEncoding.EncodeToString([]byte(username + ":" + password))
-	return GitRemote{
-		URL: u.String(),
-		Env: []string{
-			"GIT_CONFIG_COUNT=1",
-			"GIT_CONFIG_KEY_0=http." + origin + ".extraHeader",
-			"GIT_CONFIG_VALUE_0=Authorization: Basic " + credentials,
-		},
-	}
+	return GitRemote{URL: u.String(), Credentials: &git.Credentials{Username: username, Password: password}}
 }
 
 var scpLikeRe = regexp.MustCompile(`^(?:[^@:/\s]+@)?([^@:/\s]+):(.*)$`)

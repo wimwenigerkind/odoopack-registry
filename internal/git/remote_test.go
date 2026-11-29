@@ -5,21 +5,12 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"os/exec"
-	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/wimwenigerkind/odoopack-registry/internal/validate"
 )
-
-func TestGitCommandDisablesRedirects(t *testing.T) {
-	cmd := gitCommand(context.Background(), "", nil, "ls-remote", "https://git.example.com/acme/addons.git")
-	want := []string{"git", "-c", "http.followRedirects=false", "ls-remote", "https://git.example.com/acme/addons.git"}
-	if !slices.Equal(cmd.Args, want) {
-		t.Errorf("args %q, want %q", cmd.Args, want)
-	}
-}
 
 func TestNetworkOperationsCheckTheRemote(t *testing.T) {
 	saved := checkRemote
@@ -45,11 +36,25 @@ func TestNetworkOperationsCheckTheRemote(t *testing.T) {
 	}
 }
 
-func TestRedirectIsNotFollowed(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git not installed")
-	}
+// The host check already refuses other schemes; the transports themselves
+// are the second line, and file:// would start a local git-upload-pack.
+func TestOnlyHTTPSAndSSHAreSupported(t *testing.T) {
 	SkipRemoteCheck(t)
+	for _, url := range []string{
+		"http://127.0.0.1:1/acme/addons.git",
+		"git://127.0.0.1:1/acme/addons.git",
+		"file://" + t.TempDir(),
+	} {
+		_, err := LsRemote(context.Background(), url, nil)
+		if err == nil || !strings.Contains(err.Error(), "unsupported scheme") {
+			t.Errorf("%s: err = %v, want unsupported scheme", url, err)
+		}
+	}
+}
+
+func TestRedirectIsNotFollowed(t *testing.T) {
+	SkipRemoteCheck(t)
+	TrustAnyTLS(t)
 
 	var hits atomic.Int32
 	target := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -62,13 +67,7 @@ func TestRedirectIsNotFollowed(t *testing.T) {
 	}))
 	defer origin.Close()
 
-	env := []string{
-		"GIT_SSL_NO_VERIFY=1",
-		"GIT_TERMINAL_PROMPT=0",
-		"GIT_CONFIG_NOSYSTEM=1",
-		"GIT_CONFIG_GLOBAL=/dev/null",
-	}
-	if _, err := LsRemote(context.Background(), origin.URL+"/acme/addons.git", env); err == nil {
+	if _, err := LsRemote(context.Background(), origin.URL+"/acme/addons.git", nil); err == nil {
 		t.Fatal("want an error from a redirecting remote")
 	}
 	if n := hits.Load(); n != 0 {

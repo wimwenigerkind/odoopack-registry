@@ -39,8 +39,8 @@ type Consumer struct {
 	limits          config.Limits
 	wg              sync.WaitGroup
 
-	lsRemote    func(ctx context.Context, url string, env []string) ([]git.Ref, error)
-	cloneAndZip func(ctx context.Context, url string, env []string, ref git.Ref, rootDir, subpath string) (git.ArchiveResult, error)
+	lsRemote    func(ctx context.Context, url string, creds *git.Credentials) ([]git.Ref, error)
+	cloneAndZip func(ctx context.Context, url string, creds *git.Credentials, ref git.Ref, rootDir, subpath string) (git.ArchiveResult, error)
 }
 
 // retryBackoff is the delay before a failed job runs again, multiplied by
@@ -64,8 +64,8 @@ func NewConsumer(db *gorm.DB, versionRepo *repository.AddonVersionRepository, in
 		lsRemote:        git.LsRemote,
 	}
 	sizes := git.SizeLimits{Clone: limits.CloneMaxSize, Zip: limits.ZipMaxSize}
-	c.cloneAndZip = func(ctx context.Context, url string, env []string, ref git.Ref, rootDir, subpath string) (git.ArchiveResult, error) {
-		return git.CloneAndZip(ctx, url, env, ref.FullName(), ref.SHA, rootDir, subpath, sizes)
+	c.cloneAndZip = func(ctx context.Context, url string, creds *git.Credentials, ref git.Ref, rootDir, subpath string) (git.ArchiveResult, error) {
+		return git.CloneAndZip(ctx, url, creds, ref.FullName(), ref.SHA, rootDir, subpath, sizes)
 	}
 	return c
 }
@@ -196,7 +196,7 @@ func (c *Consumer) process(ctx context.Context, log *slog.Logger, job models.Syn
 		return fmt.Errorf("resolve git remote: %w", err)
 	}
 
-	refs, err := c.lsRemote(ctx, remote.URL, remote.Env)
+	refs, err := c.lsRemote(ctx, remote.URL, remote.Credentials)
 	if err != nil {
 		return fmt.Errorf("ls-remote: %w", err)
 	}
@@ -385,7 +385,7 @@ func (c *Consumer) buildVersion(ctx context.Context, job models.SyncJob, remote 
 	}
 
 	rootDir := name.ModuleName(job.Name)
-	archive, err := c.cloneAndZip(ctx, remote.URL, remote.Env, d.Ref, rootDir, job.Subpath)
+	archive, err := c.cloneAndZip(ctx, remote.URL, remote.Credentials, d.Ref, rootDir, job.Subpath)
 	if err != nil {
 		_ = c.versionRepo.FailBuild(av.ID, auth.RedactURLCredentials(err.Error()))
 		return err

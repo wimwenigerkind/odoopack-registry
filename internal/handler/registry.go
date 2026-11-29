@@ -267,7 +267,7 @@ func (h *RegistryHandler) Zipball(c *gin.Context) {
 	}
 
 	rootDir := rootDirFor(addon.Name, addon.Subpath)
-	archive, err := git.CloneAndZipAtSHA(ctx, remote.URL, remote.Env, reference, rootDir, addon.Subpath, h.sizeLimits)
+	archive, err := git.CloneAndZipAtSHA(ctx, remote.URL, remote.Credentials, reference, rootDir, addon.Subpath, h.sizeLimits)
 	if err != nil {
 		slog.Warn("on-demand rebuild failed", "sha", reference, "err", auth.RedactURLCredentials(err.Error()))
 		c.Error(problem.New(problem.NotFound, "reference not found in git"))

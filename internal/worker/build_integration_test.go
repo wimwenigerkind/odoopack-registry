@@ -21,7 +21,7 @@ func TestUnpublishableManifestFailsTheBuild(t *testing.T) {
 	c := buildConsumer(t, db, func(sha string) (git.ArchiveResult, error) {
 		return archive(t, hashOf(sha), "base", "Acme-Sale"), nil
 	})
-	c.lsRemote = func(context.Context, string, []string) ([]git.Ref, error) {
+	c.lsRemote = func(context.Context, string, *git.Credentials) ([]git.Ref, error) {
 		return []git.Ref{{Type: git.RefTag, Name: "19.0.1.0.0", SHA: shaOld}}, nil
 	}
 	job := models.SyncJob{AddonID: addon.ID, Name: addon.Name, GitURL: addon.Repo.GitURL}
@@ -57,9 +57,9 @@ func TestBuildClonesTheListedCommit(t *testing.T) {
 		{Type: git.RefBranch, Name: "19.0.1.0.0", SHA: shaNew},
 	}
 	c := buildConsumer(t, db, nil)
-	c.lsRemote = func(context.Context, string, []string) ([]git.Ref, error) { return listed, nil }
+	c.lsRemote = func(context.Context, string, *git.Credentials) ([]git.Ref, error) { return listed, nil }
 	var cloned []git.Ref
-	c.cloneAndZip = func(_ context.Context, _ string, _ []string, ref git.Ref, _, _ string) (git.ArchiveResult, error) {
+	c.cloneAndZip = func(_ context.Context, _ string, _ *git.Credentials, ref git.Ref, _, _ string) (git.ArchiveResult, error) {
 		cloned = append(cloned, ref)
 		return archive(t, hashOf(ref.SHA)), nil
 	}

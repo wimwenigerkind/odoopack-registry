@@ -3,11 +3,10 @@ package git
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
-	"slices"
 	"testing"
 	"time"
 )
@@ -15,10 +14,8 @@ import (
 // A remote that accepts the connection and never answers must not hold a
 // build past its context, and the build must not leave its temp directory.
 func TestGitStopsAtTheContextDeadline(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git not installed")
-	}
 	SkipRemoteCheck(t)
+	TrustAnyTLS(t)
 
 	release := make(chan struct{})
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
@@ -30,23 +27,18 @@ func TestGitStopsAtTheContextDeadline(t *testing.T) {
 	defer srv.Close()
 	defer close(release)
 
-	env := []string{
-		"GIT_SSL_NO_VERIFY=1",
-		"GIT_CONFIG_NOSYSTEM=1",
-		"GIT_CONFIG_GLOBAL=/dev/null",
-	}
 	url := srv.URL + "/acme/addons.git"
 	ops := map[string]func(context.Context) error{
 		"ls-remote": func(ctx context.Context) error {
-			_, err := LsRemote(ctx, url, env)
+			_, err := LsRemote(ctx, url, nil)
 			return err
 		},
 		"clone": func(ctx context.Context) error {
-			_, err := CloneAndZip(ctx, url, env, "refs/heads/main", "0123456789abcdef0123456789abcdef01234567", "addons", "", testLimits)
+			_, err := CloneAndZip(ctx, url, nil, "refs/heads/main", "0123456789abcdef0123456789abcdef01234567", "addons", "", testLimits)
 			return err
 		},
 		"fetch": func(ctx context.Context) error {
-			_, err := CloneAndZipAtSHA(ctx, url, env, "0123456789abcdef0123456789abcdef01234567", "addons", "", testLimits)
+			_, err := CloneAndZipAtSHA(ctx, url, nil, "0123456789abcdef0123456789abcdef01234567", "addons", "", testLimits)
 			return err
 		},
 	}
@@ -76,11 +68,41 @@ func TestGitStopsAtTheContextDeadline(t *testing.T) {
 	}
 }
 
-func TestGitCommandSetsTransferLimits(t *testing.T) {
-	cmd := gitCommand(context.Background(), "", nil, "ls-remote")
-	for _, want := range []string{"GIT_TERMINAL_PROMPT=0", "GIT_HTTP_LOW_SPEED_LIMIT=1000", "GIT_HTTP_LOW_SPEED_TIME=60"} {
-		if !slices.Contains(cmd.Env, want) {
-			t.Errorf("env lacks %s", want)
+func TestLowSpeedTransportStopsATricklingRemote(t *testing.T) {
+	TrustAnyTLS(t)
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/fast" {
+			_, _ = w.Write(make([]byte, 64<<10))
+			return
 		}
+		for {
+			if _, err := w.Write([]byte{0}); err != nil {
+				return
+			}
+			w.(http.Flusher).Flush()
+			select {
+			case <-r.Context().Done():
+				return
+			case <-time.After(20 * time.Millisecond):
+			}
+		}
+	}))
+	defer srv.Close()
+
+	client := &http.Client{Transport: &lowSpeedTransport{minBytes: 1000, window: 200 * time.Millisecond}}
+	get := func(path string) error {
+		res, err := client.Get(srv.URL + path)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = res.Body.Close() }()
+		_, err = io.Copy(io.Discard, res.Body)
+		return err
+	}
+	if err := get("/fast"); err != nil {
+		t.Errorf("fast remote: %v", err)
+	}
+	if err := get("/slow"); !errors.Is(err, errTooSlow) {
+		t.Errorf("slow remote: err = %v, want errTooSlow", err)
 	}
 }

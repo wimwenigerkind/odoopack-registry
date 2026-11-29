@@ -19,8 +19,8 @@ type SizeLimits struct {
 }
 
 // sizeCheckInterval is how often the clone watchdog measures the directory.
-// git can write at most this interval times the network bandwidth past the
-// cap before it is killed.
+// A fetch can write at most this interval times the network bandwidth past
+// the cap before it is canceled.
 const sizeCheckInterval = 250 * time.Millisecond
 
 var (
@@ -29,12 +29,12 @@ var (
 )
 
 // watchSize returns a context that is canceled with ErrCloneTooLarge once dir
-// holds more than limit bytes. git has no option that bounds what a clone
+// holds more than limit bytes. A fetch has no option that bounds what it
 // writes (a blob filter would leave the archive without its files), so the
-// watchdog measures the directory while git runs and the cancellation kills
-// git's process group. done stops the watchdog, measures one last time and
-// returns the size error if the limit was crossed, also when that happened
-// after the last tick.
+// watchdog measures the directory while the fetch runs and the cancellation
+// stops it. done stops the watchdog, measures one last time and returns the
+// size error if the limit was crossed, also when that happened after the
+// last tick.
 func watchSize(ctx context.Context, dir string, limit int64) (watched context.Context, done func() error) {
 	watched, cancel := context.WithCancelCause(ctx)
 	tooLarge := func() error {
@@ -78,8 +78,8 @@ func watchSize(ctx context.Context, dir string, limit int64) (watched context.Co
 	}
 }
 
-// dirSize sums the regular files below dir. git renames and deletes temporary
-// pack files while it runs, so entries that vanish during the walk are skipped.
+// dirSize sums the regular files below dir. A fetch renames and deletes
+// temporary pack files while it runs, so entries that vanish during the walk are skipped.
 func dirSize(dir string) int64 {
 	var total int64
 	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
@@ -101,7 +101,7 @@ func dirSize(dir string) int64 {
 }
 
 // cappedWriter fails the write that would take the file past limit, which
-// closes the pipe git archive writes into and stops it.
+// stops the archive.
 type cappedWriter struct {
 	f       *os.File
 	written int64

@@ -84,10 +84,10 @@ func TestLockedZipballSurvivesRebuilds(t *testing.T) {
 	head := strings.Repeat("1", 40)
 	c := worker.NewConsumer(db, repository.NewAddonVersionRepository(db), nil, nil, store, time.Second, config.Limits{TagsPerSync: 10, BranchesPerSync: 10})
 	c.SetGit(
-		func(context.Context, string, []string) ([]git.Ref, error) {
+		func(context.Context, string, *git.Credentials) ([]git.Ref, error) {
 			return []git.Ref{{Type: git.RefBranch, Name: "main", SHA: head}}, nil
 		},
-		func(_ context.Context, _ string, _ []string, ref git.Ref, _, _ string) (git.ArchiveResult, error) {
+		func(_ context.Context, _ string, _ *git.Credentials, ref git.Ref, _, _ string) (git.ArchiveResult, error) {
 			content := "zip of " + ref.SHA
 			path := filepath.Join(t.TempDir(), "build.zip")
 			if err := os.WriteFile(path, []byte(content), 0o600); err != nil {

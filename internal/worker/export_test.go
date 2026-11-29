@@ -12,8 +12,8 @@ import (
 
 // SetGit lets tests outside the package build without a git server.
 func (c *Consumer) SetGit(
-	lsRemote func(ctx context.Context, url string, env []string) ([]git.Ref, error),
-	cloneAndZip func(ctx context.Context, url string, env []string, ref git.Ref, rootDir, subpath string) (git.ArchiveResult, error),
+	lsRemote func(ctx context.Context, url string, creds *git.Credentials) ([]git.Ref, error),
+	cloneAndZip func(ctx context.Context, url string, creds *git.Credentials, ref git.Ref, rootDir, subpath string) (git.ArchiveResult, error),
 ) {
 	c.lsRemote, c.cloneAndZip = lsRemote, cloneAndZip
 }

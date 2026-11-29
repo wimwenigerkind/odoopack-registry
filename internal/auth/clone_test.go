@@ -1,9 +1,7 @@
 package auth
 
 import (
-	"encoding/base64"
 	"net/url"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -45,14 +43,9 @@ func TestAuthenticateGitRemote(t *testing.T) {
 			if strings.Contains(remote.URL, token) {
 				t.Errorf("url %q contains the token", remote.URL)
 			}
-			u, _ := url.Parse(tc.wantURL)
-			wantEnv := []string{
-				"GIT_CONFIG_COUNT=1",
-				"GIT_CONFIG_KEY_0=http." + u.Scheme + "://" + u.Host + "/.extraHeader",
-				"GIT_CONFIG_VALUE_0=Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte(tc.wantAuth)),
-			}
-			if !slices.Equal(remote.Env, wantEnv) {
-				t.Errorf("env %q, want %q", remote.Env, wantEnv)
+			c := remote.Credentials
+			if c == nil || c.Username+":"+c.Password != tc.wantAuth {
+				t.Errorf("credentials %+v, want %q", c, tc.wantAuth)
 			}
 		})
 	}
@@ -99,7 +92,7 @@ func TestAuthenticateGitRemoteBindsHost(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			remote := tc.provider.AuthenticateGitRemote(tc.repoURL, token)
 			if tc.wantURL == "" {
-				if remote.URL != tc.repoURL || remote.Env != nil {
+				if remote.URL != tc.repoURL || remote.Credentials != nil {
 					t.Errorf("got %+v, want %q without credentials", remote, tc.repoURL)
 				}
 				return
@@ -107,7 +100,7 @@ func TestAuthenticateGitRemoteBindsHost(t *testing.T) {
 			if remote.URL != tc.wantURL {
 				t.Errorf("url %q, want %q", remote.URL, tc.wantURL)
 			}
-			if len(remote.Env) == 0 {
+			if remote.Credentials == nil {
 				t.Error("no credentials")
 			}
 		})
