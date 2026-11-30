@@ -107,6 +107,10 @@ type countingBody struct {
 func (b *countingBody) Read(p []byte) (int, error) {
 	n, err := b.ReadCloser.Read(p)
 	b.received.Add(int64(n))
+	// A cancelled transfer can still end in a plain EOF.
+	if errors.Is(err, io.EOF) && errors.Is(context.Cause(b.ctx), errTooSlow) {
+		err = io.ErrUnexpectedEOF
+	}
 	if err != nil && !errors.Is(err, io.EOF) {
 		err = causeOf(b.ctx, err)
 	}
