@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -55,10 +56,16 @@ func NewS3Storage(cfg S3Config) (*S3Storage, error) {
 		})
 	}
 
+	transport, err := s3Transport(cfg.UseSSL)
+	if err != nil {
+		return nil, fmt.Errorf("storage: s3 transport: %w", err)
+	}
 	opts := &minio.Options{
-		Creds:  creds,
-		Secure: cfg.UseSSL,
-		Region: cfg.Region,
+		Creds:      creds,
+		Secure:     cfg.UseSSL,
+		Region:     cfg.Region,
+		Transport:  transport,
+		MaxRetries: s3Attempts,
 	}
 	if cfg.UsePathStyle {
 		opts.BucketLookup = minio.BucketLookupPath
@@ -90,6 +97,22 @@ func NewS3Storage(cfg S3Config) (*S3Storage, error) {
 		prefix:     strings.Trim(cfg.Prefix, "/"),
 		presignTTL: ttl,
 	}, nil
+}
+
+var (
+	s3ResponseHeaderTimeout = 5 * time.Second
+	s3Attempts              = 2
+)
+
+func s3Transport(secure bool) (*http.Transport, error) {
+	tr, err := minio.DefaultTransport(secure)
+	if err != nil {
+		return nil, err
+	}
+	tr.DialContext = (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 15 * time.Second}).DialContext
+	tr.ResponseHeaderTimeout = s3ResponseHeaderTimeout
+	tr.IdleConnTimeout = 30 * time.Second
+	return tr, nil
 }
 
 func (s *S3Storage) objectKey(key string) string {
