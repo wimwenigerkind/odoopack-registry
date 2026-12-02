@@ -242,7 +242,7 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.image }}
 
       - name: Scan
-        uses: anchore/scan-action@v7.4.2
+        uses: anchore/scan-action@v7.4.3
         with:
           image: odoopack-${{ matrix.image }}:scan
           severity-cutoff: high
